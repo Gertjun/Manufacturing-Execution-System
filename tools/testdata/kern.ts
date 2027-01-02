@@ -99,6 +99,17 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
       const waar = r.kolommen.map((k: string) => `"${k}" >= $1`).join(" OR ");
       await c.query(`UPDATE fabriek."${r.tabel}" SET ${zet} WHERE ${waar}`, [new Date(alle[0]?.van ?? Date.now())]);
     }
+    // G-H3a-B5 R02: het bevroren lotcontract legt tijdstippen van rijen vast (meetgrens, ontvangsttijd van
+    // meetbronnen). De lotgenealogie vergelijkt die met de rijen; zet ze daarom met dezelfde omzetting om
+    // (alleen strings in ISO-tijdnotatie, verder ongewijzigd). Uitsluitend fictieve gegevens (D97).
+    await c.query(`CREATE FUNCTION pg_temp.terug_json(j jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $$
+      SELECT CASE jsonb_typeof(j)
+        WHEN 'object' THEN (SELECT coalesce(jsonb_object_agg(e.k,pg_temp.terug_json(e.v)),'{}'::jsonb) FROM jsonb_each(j) e(k,v))
+        WHEN 'array' THEN (SELECT coalesce(jsonb_agg(pg_temp.terug_json(a.v) ORDER BY a.o),'[]'::jsonb) FROM jsonb_array_elements(j) WITH ORDINALITY a(v,o))
+        WHEN 'string' THEN CASE WHEN (j #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+          THEN to_jsonb(pg_temp.terug((j #>> '{}')::timestamptz)) ELSE j END
+        ELSE j END $$`);
+    await c.query("UPDATE fabriek.lot_contract_snapshot SET evidence = pg_temp.terug_json(evidence)");
     // Alleen niet-ondertekende configuratiemomentopnamen: behoud alle andere JSON en bewijsinhoud.
     // Leid de toegestane sleutels af uit de werkelijke timestamptz-kolommen van de gelogde tabel.
     await c.query(`
@@ -117,6 +128,9 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
         ),'{}'::jsonb) ELSE l.nieuw END
       WHERE l.tabel IN ('gebruiker','operator','pc','processtap','veld')
     `);
+    // Een plandag is een datum en valt buiten de omzetting hierboven; hij volgt het geplande begin van de job order.
+    await c.query(`UPDATE fabriek.batch b SET geplande_dag = (j.planned_start AT TIME ZONE fabriek.fabriekstijdzone())::date
+      FROM fabriek.job_order j WHERE j.batch_id = b.id AND b.geplande_dag IS NOT NULL`);
     await extra(c);
     await c.query("COMMIT");
   } catch (e) {
@@ -125,6 +139,20 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
   } finally {
     c.release();
   }
+}
+
+/**
+ * #188 (D201): een batch start niet vóór zijn plandag, en die ligt hier in de virtuele reeks ver vooruit. Uitgegeven werk krijgt daarom
+ * vandaag als plandag; bij het terugzetten volgt de plandag weer het geplande begin van de job order.
+ */
+async function makeDue(k: Kern) {
+  const c = await k.eigenaar.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("SET LOCAL session_replication_role = replica");
+    await c.query("UPDATE fabriek.batch SET geplande_dag = current_date WHERE status = 'gepland' AND geplande_dag > current_date");
+    await c.query("COMMIT");
+  } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
 }
 
 // ---------- de API aanroepen ----------
@@ -139,6 +167,7 @@ export async function api(k: Kern, methode: string, pad: string, token?: string,
   });
   const inhoud = r.body ? (() => { try { return JSON.parse(r.body); } catch { return r.body; } })() : null;
   if (!verwacht.includes(r.statusCode)) throw new ApiFout(r.statusCode, inhoud, `${methode} ${pad}`);
+  if (verschilVirtueel && methode === "POST" && pad === "/work-planning/releases") await makeDue(k);
   return inhoud;
 }
 

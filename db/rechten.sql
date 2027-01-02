@@ -142,6 +142,18 @@ BEGIN
      'execution_create_legacy_batch(uuid,text,uuid)',
      'execution_create_lot(text,uuid[],uuid,uuid,uuid,uuid,text)',
      'execution_paper_entry(text,text,text[],uuid,uuid,timestamptz,timestamptz,text,jsonb,jsonb)',
+     'start_block_report_create(text,text,text,text,uuid)',
+     'paper_fallback_create(uuid,text)',
+     'start_block_overview(integer)',
+     'recipe_scaling_trial(uuid,uuid,numeric)',
+     'spc_read_allowed(uuid,text,uuid)',
+     'control_recipe_registration_materials(uuid)',
+     'lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid)',
+     'lot_contract_progress(uuid)',
+     'lot_registration_is_last(uuid)',
+     'recipe_set_lot_formation(uuid,integer,uuid)',
+     'recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text)',
+     'recipe_set_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
      'execution_resolve_conflict(uuid,text,text)',
      'execution_session_actor(text)',
@@ -161,6 +173,8 @@ BEGIN
      'leg_invoerconflict_vast(uuid,uuid,numeric,numeric,uuid,uuid,uuid)',
      'leg_weigering_vast(uuid,uuid,uuid,text,int,text,text,text)',
      'lot_product(uuid)',
+     'lot_execution_route(uuid)',
+     'lot_execution_previous(uuid,uuid)',
      'mag_invoeren_namens(uuid,uuid,uuid)',
      'meld_iets(uuid,uuid,uuid,uuid,text,text,text)',
      'nieuwe_specificatie(uuid,uuid,uuid)',
@@ -173,6 +187,8 @@ BEGIN
      'quality_decision_confirmed(uuid,bigint,text,uuid,text,text,text,text)',
      'rework_cancel_confirmed(uuid,bigint,uuid,text,text)',
      'rework_order_confirmed(uuid,bigint,text,text,text,uuid,text)',
+     'rework_application_choices(text)',
+     'occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text)',
      'rooster_op(date)',
      'route(uuid)',
      'route_eerste(uuid,text)',
@@ -201,6 +217,22 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'batchgui_app') THEN
     GRANT mes_app TO batchgui_app;
   END IF;
+END $$;
+
+-- Startblokkades en uitwijk naar papier (#157): alleen aanvullen via de functies, nooit direct.
+DO $$
+DECLARE t text; login text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['start_block_report','paper_fallback'] LOOP
+    IF to_regclass('fabriek.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON fabriek.%I FROM PUBLIC', t);
+      FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = login) THEN
+          EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON fabriek.%I FROM %I', t, login);
+        END IF;
+      END LOOP;
+    END IF;
+  END LOOP;
 END $$;
 
 -- Autorisaties en kwalificaties: geen directe wijzigingen door de applicatie.
@@ -564,12 +596,14 @@ BEGIN
          END LOOP;
        END LOOP;
        EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.bewaar_lot_voorstel(uuid,uuid[],text,uuid), fabriek.operations_write_guard(), fabriek.configuration_write_guard() FROM %s',grantee);
-       IF login<>'mes_app' THEN
+       IF login<>'mes_app' AND to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)') IS NOT NULL THEN  -- weg sinds 0298 (D191)
          EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) FROM %s',grantee);
        END IF;
      END IF;
    END LOOP;
-   GRANT EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) TO mes_app;
+   IF to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)') IS NOT NULL THEN
+     GRANT EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) TO mes_app;
+   END IF;
  END IF;
 END $$;
 
@@ -1131,6 +1165,37 @@ BEGIN
  END IF;
 END $$;
 
+-- #161 (D164): eigen offline zaak per verzoek opvragen (0276).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=276) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_lookup(jsonb) TO mes_app;
+ END IF;
+END $$;
+
+-- #163 (D166): uitzondering van de ploegleider bij niet-verzonden invoer (0279).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=279) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.held_input_exception_record(uuid,uuid,integer,text,text,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- #163 (D165, G-163-B2): een middelkeuze gaat alleen via de functie met een vaste uitslag per verzoek (0280).
+DO $$
+DECLARE login text;
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=280) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_decide(uuid,uuid,text,text,uuid[],timestamptz,uuid,uuid) TO mes_app;
+   FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+       EXECUTE format('REVOKE ALL ON fabriek.lot_contract_equipment_refusal FROM %I',login);
+       EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid) FROM %I',login);
+     END IF;
+   END LOOP;
+ END IF;
+END $$;
+
 DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN
@@ -1139,6 +1204,29 @@ BEGIN
      fabriek.batch_route_vorige(uuid,uuid),fabriek.batch_route_eerste(uuid) TO mes_app;
    GRANT EXECUTE ON FUNCTION fabriek.work_request_lot_candidates(),fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid),
      fabriek.lot_control_recipe_read(text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0187: persoonlijke receptduplicatie en herkomst, zonder rechtstreekse tabelrechten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=187) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_duplicate(uuid,integer,text,integer,text,text),
+     fabriek.recipe_duplication_source(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0198: uitsluitend de persoonlijke toepassingsgebonden startinterface.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=198) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+DO $$ BEGIN
+ IF to_regprocedure('fabriek.lot_genealogy_read(text)') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_genealogy_read(text) TO mes_app;
  END IF;
 END $$;
 
@@ -1221,3 +1309,215 @@ BEGIN
  END IF;
 END $$;
 
+
+-- H1 afgeschermde serverkern. Geen inschrijving van werkstations via mes_app.
+DO $$
+BEGIN
+ IF to_regprocedure('fabriek.start_request_lookup(uuid,uuid,uuid)') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.legacy_start_request_lock(uuid),fabriek.start_request_lookup(uuid,uuid,uuid),
+       fabriek.start_request_submit(uuid,uuid,uuid,text,uuid,text,uuid,uuid,integer) TO mes_app;
+ END IF;
+END $$;
+
+-- K3: begrensde functies, gedeeld met de persoonlijke bindingscontrole.
+DO $$
+BEGIN
+ IF to_regprocedure('fabriek.custom_role_channel_overview()') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.custom_role_channel_overview(),fabriek.custom_role_channel_command(uuid,text,jsonb,text)
+       TO mes_security_channel;
+ END IF;
+END $$;
+
+-- #169 pakket 1 (D167): achtergebleven invoer bevestigen of met reden laten beoordelen (0281).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=281) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.leftover_input_confirm(text) TO mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.leftover_input_case_record(text,text,uuid,jsonb) TO mes_app;
+ END IF;
+END $$;
+
+-- #169 pakket 3 (D172): gebruikt middel melden in een lotstap zonder verbinding (0282).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=282) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid) TO mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_reports(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- #177 (D174): status van zaken van deze pc, zonder inhoud (0285).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=285) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_pc_status(uuid,jsonb) TO mes_app;
+ END IF;
+END $$;
+
+-- #160 H1 (D175): receptfase en poging in de geschiedenis van een batch of lot (0287).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=287) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.registration_recipe_phases(uuid[]) TO mes_app;
+ END IF;
+END $$;
+
+-- #181 en #182 (D176): herbewerking bij een batch en controle van de lottoepassing bij de start (0288).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=288) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.batch_rework(uuid),fabriek.lot_contract_start_check(uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- Herstel G-H1-B1 (D177): verwachting bij de start en melding over gewijzigde receptgegevens (0289).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=289) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_start_expectation(uuid,uuid,text),fabriek.execution_start_expectation_check(uuid,integer,uuid),
+     fabriek.lot_start_context_compare(uuid,uuid[]),fabriek.lot_start_context_open(uuid),fabriek.lot_start_context_notices(text),fabriek.lot_start_context_acknowledge(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0292 (D185): expliciete grens per meetveld in het recept; de leesfunctie voor grenzen buiten het recept.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=292) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_field_limit(uuid,integer,uuid,uuid,text,numeric,numeric,text,text),
+     fabriek.registration_field_limits(uuid,uuid),fabriek.registration_by_recipe(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0293 (D186): werk naar voren halen en meldingen op recht en product. Geen directe toegang tot de besluiten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=293) THEN
+   REVOKE ALL ON TABLE fabriek.job_order_advance FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.batch_advanced(uuid),fabriek.work_advance_confirmed(uuid,uuid,integer,text,text),
+     fabriek.notification_permits(uuid,text[],uuid),fabriek.notification_reader(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0294 (D187): middelkaart, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=294) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.resource_card_list(),fabriek.resource_card_read(uuid,timestamptz,timestamptz) TO mes_app;
+ END IF;
+END $$;
+
+-- 0295 (D188): batches zonder lot plannen en later indelen. Geen directe toegang tot de historie.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=295) THEN
+   REVOKE ALL ON TABLE fabriek.job_order_lot_assignment FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.planning_order_job_create(uuid,uuid,uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_lot_options(uuid),fabriek.job_order_assign_lot(uuid,uuid,uuid,text),fabriek.unassigned_lot_batches() TO mes_app;
+ END IF;
+END $$;
+
+-- 0296 (D189): lotnummers per product. Alleen via de functies; de registers zelf zijn afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=296) THEN
+   REVOKE ALL ON TABLE fabriek.product_lot_numbering,fabriek.lot_number FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.product_lot_numbering_list(),fabriek.product_lot_numbering_set(uuid,integer,text,integer,bigint) TO mes_app;
+ END IF;
+END $$;
+
+-- 0297 (D190): lot vormen met goedkeuring door een tweede persoon.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=297) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_request_form_lot_approved(uuid,uuid,text,text,text,text,uuid,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0299 (D192, D193): tikfout in een meting van Kwaliteit en toelichting bij een afwijking. Alleen via de functies.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=299) THEN
+   REVOKE ALL ON TABLE fabriek.measurement_correction_request,fabriek.measurement_correction_decision,fabriek.measurement_note FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.measurement_note_add(uuid,uuid,text),fabriek.measurement_correction_report(uuid,uuid,numeric,numeric,text,uuid),
+     fabriek.measurement_correction_decide(uuid,text,text,text),fabriek.measurement_correction_withdraw(uuid),
+     fabriek.measurement_correction_belongs(uuid,uuid),fabriek.measurement_review(uuid[]) TO mes_app;
+ END IF;
+END $$;
+
+-- 0300 (H4): product, recept en productieorder bij een batch, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=300) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.batch_work_context(text[]),fabriek.planning_staffing(uuid[]),fabriek.planning_occupancy(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0302 (D199): rechtstreekse lots. De app kiest, plant en leest alleen via de functies; ontstaan, start en einde horen bij de database.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=302) THEN
+   REVOKE ALL ON TABLE fabriek.recipe_direct_lot,fabriek.lot_execution_hold FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_direct_lot(uuid,integer,boolean),
+     fabriek.planning_direct_lot_create(uuid,uuid,uuid,numeric,uuid,timestamptz,timestamptz,text),
+     fabriek.direct_lot_startable(uuid),fabriek.lot_scope_products(uuid),fabriek.direct_lot_read(text),fabriek.direct_lot_overview(),
+     fabriek.direct_lot_hold_set(uuid,text,text,text),fabriek.direct_lot_hold_release(uuid,uuid,text,text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0303 (D200): per receptfase batch of lot; de route van een batch lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=303) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_step_level(uuid,integer,uuid,text),fabriek.batch_execution_route(uuid),fabriek.batch_own_route_bounds() TO mes_app;
+ END IF;
+END $$;
+
+-- 0304 (D201): capaciteitsschatting volgens het geldende recept, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=304) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.product_recipe_version(uuid),fabriek.product_step_level(uuid,uuid),fabriek.product_lot_batches(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0306 (D204): meldingen voor wie meet bij Kwaliteit. De app schrijft geen melding zelf; alleen deze vaste functie doet dat.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=306) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.notification_task_open(uuid,text,uuid,uuid),fabriek.quality_notifications_refresh() TO mes_app;
+ END IF;
+END $$;
+
+-- 0307 (D204): de reden van vasthouden en uitgegeven werk voor een latere dag, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=307) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_hold_reason(text),fabriek.work_planned_later(text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0308 (D205): wachttijd per product en keuring. Schrijven gaat alleen via de vaste functie, die het recht zelf controleert.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=308) THEN
+   REVOKE ALL ON TABLE fabriek.inspection_wait_limit FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.inspection_wait_limit_list(uuid),fabriek.inspection_wait_limit_set(uuid,uuid,integer,integer) TO mes_app;
+ END IF;
+END $$;
+
+-- 0309 (D206): uitleg bij blokkades in de planning, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=309) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_finding_details(uuid[]),fabriek.planning_candidate_status(uuid),
+     fabriek.product_lots_without_number() TO mes_app;
+ END IF;
+END $$;
+
+-- 0311 (D207): kop van het lotpaspoort, alleen lezen; de API toetst eerst het leesrecht op het lot.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=311) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_passport_head(text) TO mes_app;
+ END IF;
+END $$;

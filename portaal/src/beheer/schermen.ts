@@ -1,10 +1,11 @@
 // Portaal Beheer: stappen en velden, accounts, operators, pc's en het logboek.
 // Elke wijziging komt in het logboek; niets wordt verwijderd, alleen uitgezet.
-import { bevestig, h, laden, melding, toon, vastHouden, vraag, type VraagVeld } from "../../../gedeeld/ui";
+import { bevestig, disclosure, h, laden, melding, moreMenu, toon, vastHouden, vraag, type VraagVeld } from "../../../gedeeld/ui";
+import { longList } from "../long-list";
 import { leesGetal, toonGetal } from "../../../gedeeld/markering";
 import type { Stap, Veld } from "../../../gedeeld/types";
 import { haal, qs, sessie, stuur, heeftRecht } from "../basis";
-import { datum, fout, kop, tabel, afgekapt } from "../kwaliteit/schermen";
+import { datum, figureTiles, fout, kop, tabel } from "../kwaliteit/schermen";
 import { downloadXlsx, leesNlGetal, leesXlsxBladen, vandaag, xlsxBladen, type Cel } from "../excel";
 
 const ROLLEN: [string, string][] = [
@@ -75,6 +76,10 @@ export async function stappen(code?: string) {
         : { naam: "gemeten_door", label: "Wie meet", opties: [["productie", "Productie: de operator, bij de stap"], ["kwaliteit", "Kwaliteit: na het afronden, daarna vrijgave"]] as [string, string][],
             waarde: v?.gemeten_door ?? "productie",
             hint: "Meet Kwaliteit, dan wacht de batch of het lot na de stap op de metingen en de vrijgave van Kwaliteit." },
+      // W46-12-A (D147): het doel bepaalt in welk portaal de regelkaart staat.
+      { naam: "measurement_purpose", label: "Doel van de meting", opties: [["process", "Proces sturen: procesregelkaart (Process Engineering)"], ["product", "Product beoordelen: productregelkaart (Kwaliteit)"]] as [string, string][],
+        waarde: v?.measurement_purpose ?? (s.soort === "keuring" ? "product" : "process"),
+        hint: "Bepaalt of de regelkaart van dit veld bij Process Engineering of bij Kwaliteit staat." },
       { naam: "verplicht", label: "Verplicht (om af te ronden, of bij Kwaliteit: om vrij te geven)", opties: [["ja", "Ja"], ["nee", "Nee"]], waarde: v ? (v.verplicht ? "ja" : "nee") : "ja" },
       { naam: "op_certificaat", label: "Op het certificaat per lot", opties: [["nee", "Nee"], ["ja", "Ja"]], waarde: v?.op_certificaat ? "ja" : "nee" },
     ];
@@ -94,6 +99,7 @@ export async function stappen(code?: string) {
       op_certificaat: r.op_certificaat === "ja",
       decimalen,
       gemeten_door: r.gemeten_door === "kwaliteit" ? "kwaliteit" : "productie",
+      measurement_purpose: r.measurement_purpose === "product" ? "product" : "process",
     };
   };
 
@@ -189,23 +195,24 @@ export async function stappen(code?: string) {
         h("button", { class: "knop", type: "button", onclick: () => sjabloonDownloaden(alle) }, "Sjabloon downloaden"),
         h("label", { class: "knop", for: "sjabloon-bestand" }, "Sjabloon inlezen"),
         h("input", { id: "sjabloon-bestand", type: "file", accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", class: "verborgen",
-          onchange: (e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void sjabloonInlezen(f, s.code); } }))),
-    lijst.length ? h("div", { class: "filters" }, h("label", { for: "stap-product", class: `filter filter-product${product ? " gekozen" : ""}` }, "Product", productSel)) : null,
-    h("div", { class: "beheer-indeling" },
-      h("nav", { class: "stappenlijst", "aria-label": "Stappen" },
+          onchange: (e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void sjabloonInlezen(f, s.code); } })),
+      lijst.length ? h("label", { for: "stap-product", class: `filter filter-product${product ? " gekozen" : ""}` }, "Product", productSel) : null),
+    h("div", { class: "beheer-indeling with-steps" },
+      h("nav", { class: "stappenlijst step-menu", "aria-label": "Stappen" },
         h("div", { class: "lijstkop" }, "Per batch"),
-        zichtbaar.filter((x) => x.niveau === "batch" && x.soort !== "keuring").map(stapLink),
+        h("div", { class: "step-links" }, zichtbaar.filter((x) => x.niveau === "batch" && x.soort !== "keuring").map(stapLink)),
         h("div", { class: "lijstkop" }, "Per lot"),
-        zichtbaar.filter((x) => x.niveau === "lot" && x.soort !== "keuring").map(stapLink),
+        h("div", { class: "step-links" }, zichtbaar.filter((x) => x.niveau === "lot" && x.soort !== "keuring").map(stapLink)),
         zichtbaar.some((x) => x.soort === "keuring") ? h("div", { class: "lijstkop" }, "Keuringen") : null,
-        zichtbaar.filter((x) => x.soort === "keuring").map(stapLink)),
+        h("div", { class: "step-links" }, zichtbaar.filter((x) => x.soort === "keuring").map(stapLink))),
       // Vaste opbouw (#95): titel links, knoppen altijd rechtsboven, ook bij een lange uitleg.
       h("section", { class: "blok stap-blok beheer-definitie" },
         h("div", { class: "stap-blok-kop" },
           h("div", {}, h("h2", {}, `${s.code} ${s.naam}`),
+            h("p", { class: "sub" }, "De grenzen hier zijn een voorstel. Bij werk volgens een recept geldt alleen wat de engineer in het recept vastlegt."),
             h("p", { class: "sub" }, s.soort === "keuring"
               ? `Keuringsstap, per ${s.niveau === "batch" ? "batch" : "lot"}: alleen Kwaliteit meet. Waar het product aan moet voldoen staat per product in de specificatie (Kwaliteit → Specificaties).`
-              : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden 4 batches één lot" : ""}`)),
+              : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden batches één lot (aantal volgens het recept)" : ""}`)),
           h("div", { class: "knoppen-klein" },
             h("button", { class: "knop", onclick: hernoem }, "Naam wijzigen"),
             h("button", { class: "knop knop-hoofd", onclick: veldToevoegen }, "Veld toevoegen"))),
@@ -223,14 +230,17 @@ export async function stappen(code?: string) {
                   !product && v.per_product?.length ? h("div", { class: "sub per-product" }, `Eigen grenzen: ${v.per_product.map((p) => p.product).join(", ")}`) : null),
                 // Wie meet staat erbij als het Kwaliteit is; Productie is het gewone geval.
                 h("div", {}, SOORTEN.find(([k]) => k === v.soort)?.[1].replace(/ \(.*\)/, "") ?? v.soort,
-                  v.gemeten_door === "kwaliteit" ? h("div", { class: "sub" }, h("strong", {}, "Kwaliteit"), " meet") : null),
+                  v.gemeten_door === "kwaliteit" ? h("div", { class: "sub" }, h("strong", {}, "Kwaliteit"), " meet") : null,
+                  h("div", { class: "sub" }, v.measurement_purpose === "product" ? "Productmeting" : "Procesmeting")),
                 h("span", { class: "getal" }, getalCel(g.grens_min, v.eenheid)),
                 h("span", { class: "getal" }, getalCel(g.grens_max, v.eenheid)),
                 v.soort === "procesparameter" ? tolerantieTekst(g, v.eenheid) : "",
-                h("div", { class: "knoppen-klein rij-knoppen" },
-                  v.actief ? h("button", { class: "knop knop-mini", onclick: () => veldWijzigen(v) }, "Wijzigen") : null,
-                  v.actief && product ? h("button", { class: "knop knop-mini", "aria-label": `${v.code} grenzen voor ${product.code}`, onclick: () => perProduct(v, product.code) }, "Grenzen") : null,
-                  h("button", { class: `knop knop-mini${v.actief ? " knop-gevaar" : " knop-stil"}`, onclick: () => zetActief(v, !v.actief) }, v.actief ? "Uitzetten" : "Weer aanzetten")),
+                // Met een product gekozen gaat het om de grenzen van dat product; de rest staat dan onder Meer (D209).
+                h("div", { class: "row-actions" },
+                  v.actief && product ? h("button", { class: "knop knop-klein", "aria-label": `${v.code} grenzen voor ${product.code}`, onclick: () => perProduct(v, product.code) }, "Grenzen") : null,
+                  v.actief && !product ? h("button", { class: "knop knop-klein", onclick: () => veldWijzigen(v) }, "Wijzigen") : null,
+                  v.actief ? moreMenu(v.code, [product ? h("button", { class: "knop knop-klein", onclick: () => veldWijzigen(v) }, "Veld wijzigen") : null, h("button", { class: "knop knop-klein", onclick: () => zetActief(v, false) }, "Uitzetten")])
+                    : h("button", { class: "knop knop-klein", onclick: () => zetActief(v, true) }, "Weer aanzetten")),
               ];
             }), "compact stap-velden")
           : h("p", { class: "leeg" }, "Deze stap heeft nog geen velden.")),
@@ -239,7 +249,7 @@ export async function stappen(code?: string) {
 }
 
 // ---------- Velden via een Excel-sjabloon (0.22.0, D46) ----------
-const SJABLOON = ["Stap", "Code", "Naam", "Soort", "Eenheid", "Verplicht", "Tolerantie", "Tolerantie in", "Ondergrens", "Bovengrens", "Decimalen", "Op certificaat", "Actief", "Gemeten door"];
+const SJABLOON = ["Stap", "Code", "Naam", "Soort", "Eenheid", "Verplicht", "Tolerantie", "Tolerantie in", "Ondergrens", "Bovengrens", "Decimalen", "Op certificaat", "Actief", "Gemeten door", "Doel"];
 
 function sjabloonDownloaden(alle: Stap[]) {
   const nl = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
@@ -249,6 +259,7 @@ function sjabloonDownloaden(alle: Stap[]) {
     v.decimalen === null || v.decimalen === undefined ? "" : String(v.decimalen),
     v.op_certificaat ? "ja" : "nee", v.actief ? "ja" : "nee",
     v.gemeten_door === "kwaliteit" ? "Kwaliteit" : "Productie",
+    v.measurement_purpose === "product" ? "Product" : "Proces",
   ]));
   // Tweede blad (0.31.0, D55): eigen grenzen per product. Dit blad is de volledige lijst; een regel weghalen haalt de eigen grenzen weg.
   const grenzen = alle.flatMap((s) => s.velden.flatMap((v) => (v.per_product ?? []).map((p) => [
@@ -270,6 +281,7 @@ interface ImportRegel {
   tolerantie: number | null; tolerantie_soort: string | null; grens_min: number | null; grens_max: number | null; op_certificaat: boolean; actief: boolean;
   decimalen?: number | null;
   gemeten_door?: string | null;
+  measurement_purpose?: string | null;
 }
 interface ImportUitkomst { regel: number; stapcode: string; code: string | null; naam: string; actie: "nieuw" | "wijzigen" | "gelijk" | "fout"; wijzigingen: string[]; fout: string | null }
 interface ImportAntwoord {
@@ -346,6 +358,8 @@ function leesSjabloon(rijen: Cel[][]): { regels: ImportRegel[]; fouten: ImportUi
       ...(kolom("Decimalen") >= 0 ? { decimalen: getal("Decimalen") } : {}),
       // Zonder kolom "Gemeten door" (sjabloon van vóór 0.37.0) blijft het zoals het is.
       ...(kolom("Gemeten door") >= 0 ? { gemeten_door: tekst("Gemeten door") } : {}),
+      // Zonder kolom "Doel" (sjabloon van vóór W46-12-A) blijft het zoals het is.
+      ...(kolom("Doel") >= 0 ? { measurement_purpose: tekst("Doel") } : {}),
     };
     if (regel.decimalen !== undefined && regel.decimalen !== null && (!Number.isInteger(regel.decimalen) || regel.decimalen < 0 || regel.decimalen > 6))
       problemen.push(`Decimalen "${regel.decimalen}" moet een heel getal van 0 tot en met 6 zijn`);
@@ -451,21 +465,21 @@ export async function accounts() {
     const r = await vraag("Persoonlijk account aanmaken", [
       { naam: "gebruikersnaam", label: "Gebruikersnaam", controle: n => /^[a-z0-9._-]{3,40}$/.test(n) ? null : "3 tot 40 kleine letters, cijfers, punten, underscores of streepjes" },
       wachtwoord,
-    ], "Aanmaken", "Het account krijgt geen MES-grants of personeelskoppeling. Geef het tijdelijke wachtwoord persoonlijk door.");
-    if (r && actueel()) await wijzig(() => stuur("POST", "/beheer/gebruikers", { gebruikersnaam: r.gebruikersnaam, wachtwoord: r.wachtwoord }), "Account aangemaakt zonder bevoegdheden", accounts);
+    ], "Aanmaken", "Het account mag nog niets. De autorisatiebeheerder geeft daarna rechten en koppelt het aan een persoon. Geef het tijdelijke wachtwoord persoonlijk door.");
+    if (r && actueel()) await wijzig(() => stuur("POST", "/beheer/gebruikers", { gebruikersnaam: r.gebruikersnaam, wachtwoord: r.wachtwoord }), "Account aangemaakt, nog zonder rechten", accounts);
   };
   const aanUit = async (a: Account) => {
-    if (!(await bevestig(a.actief ? "Account uitzetten?" : "Account activeren?", "Dit wijzigt uitsluitend het account. Historische gegevens blijven behouden.", a.actief ? "Uitzetten" : "Activeren", a.actief))) return;
-    if (actueel()) await wijzig(() => stuur("PATCH", "/beheer/gebruikers/"+encodeURIComponent(a.gebruikersnaam), { actief: !a.actief }), "Accountstatus gewijzigd", accounts);
+    if (!(await bevestig(a.actief ? `Account ${a.gebruikersnaam} uitzetten?` : `Account ${a.gebruikersnaam} weer aanzetten?`, a.actief ? "Deze persoon kan dan niet meer inloggen. Wat hij eerder heeft gedaan, blijft bewaard." : "Deze persoon kan dan weer inloggen.", a.actief ? "Uitzetten" : "Weer aanzetten", a.actief))) return;
+    if (actueel()) await wijzig(() => stuur("PATCH", "/beheer/gebruikers/"+encodeURIComponent(a.gebruikersnaam), { actief: !a.actief }), a.actief ? "Account uitgezet" : "Account weer aangezet", accounts);
   };
-  toon(kop("Accounts", "Technisch accountbeheer. MES-grants, personeelskoppeling en gecontroleerd herstel zijn afzonderlijke processen.",
+  toon(kop("Accounts", "Wie er kan inloggen. Rechten en de koppeling met een persoon regelt de autorisatiebeheerder.",
       magWijzigen ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Account aanmaken") : null),
-    tabel(["Gebruikersnaam", "Historisch accounttype", "Actief", "Wachtwoordstatus", ""], lijst.map(a => [
-      a.gebruikersnaam, a.gedeeld ? "Historisch gedeeld (login geblokkeerd)" : rolNaam(a.rol), jaNee(a.actief),
-      a.tijdelijk ? "Tijdelijk" : "Ingesteld",
-      magWijzigen && a.gebruikersnaam !== sessie.naam && !a.gedeeld
-        ? h("button", { class: `knop knop-klein${a.actief ? " knop-gevaar" : ""}`, onclick: () => aanUit(a) }, a.actief ? "Uitzetten" : "Activeren") : "",
-    ])));
+    longList(tabel(["Gebruikersnaam", "Kan inloggen", "Wachtwoord", "Oude rol", ...(magWijzigen ? [""] : [])], lijst.map(a => [
+      h("strong", {}, a.gebruikersnaam), a.gedeeld ? "Nee, oud gedeeld account" : jaNee(a.actief),
+      a.tijdelijk ? "Tijdelijk: nog zelf te kiezen" : "Ingesteld", rolNaam(a.rol),
+      ...(magWijzigen ? [a.gebruikersnaam !== sessie.naam && !a.gedeeld ? h("button", { class: "knop knop-klein", onclick: () => aanUit(a) }, a.actief ? "Uitzetten" : "Weer aanzetten") : ""] : []),
+    ]), "compact")),
+    h("p", { class: "sub" }, "De oude rol komt uit de tijd vóór het MES en geeft geen rechten."));
 }
 
 export async function personeel() {
@@ -486,25 +500,25 @@ export async function personeel() {
   const bewerken = async (o?: Operator) => {
     const velden: VraagVeld[] = [{ naam: "naam", label: "Naam", waarde: o?.naam ?? "" }];
     if (ploegen.length) velden.push({ naam: "ploeg", label: "Ploeg", opties, waarde: o?.ploeg ?? "", optioneel: true });
-    const r = await vraag(o ? "Personeelsgegevens wijzigen" : "Persoon toevoegen", velden, "Opslaan",
-      "Dit beheert uitsluitend de personeelsidentiteit, niet het account of de MES-grants.");
+    const r = await vraag(o ? `${o.naam} wijzigen` : "Persoon toevoegen", velden, "Opslaan",
+      "Dit gaat alleen over de persoon, niet over zijn account of rechten.");
     if (!r || !actueel()) return;
     const body = { naam: r.naam, ...(ploegen.length ? { ploeg: r.ploeg || null } : {}) };
-    await wijzig(() => o ? stuur("PATCH", "/beheer/operators/"+o.id, body) : stuur("POST", "/beheer/operators", body), "Personeelsgegevens opgeslagen", personeel);
+    await wijzig(() => o ? stuur("PATCH", "/beheer/operators/"+o.id, body) : stuur("POST", "/beheer/operators", body), "Opgeslagen", personeel);
   };
   const aanUit = async (o: Operator) => {
-    if (!(await bevestig(o.actief ? "Personeelsidentiteit uitzetten?" : "Personeelsidentiteit activeren?",
-      "Dit wijzigt niet de accountstatus of historische registraties.", o.actief ? "Uitzetten" : "Activeren", o.actief))) return;
-    if (actueel()) await wijzig(() => stuur("PATCH", "/beheer/operators/"+o.id, { actief: !o.actief }), "Personeelsstatus gewijzigd", personeel);
+    if (!(await bevestig(o.actief ? `${o.naam} uitzetten?` : `${o.naam} weer aanzetten?`,
+      o.actief ? "Deze persoon is dan niet meer te kiezen. Het account blijft zoals het is; dat zet de beheerder uit bij Accounts." : "Deze persoon is dan weer te kiezen.", o.actief ? "Uitzetten" : "Weer aanzetten", o.actief))) return;
+    if (actueel()) await wijzig(() => stuur("PATCH", "/beheer/operators/"+o.id, { actief: !o.actief }), "Opgeslagen", personeel);
   };
-  toon(kop("Personeel", "Personeelsidentiteiten en ploegindeling. Accountkoppeling en autorisatie volgen afzonderlijke gecontroleerde procedures.",
+  toon(kop("Personeel", "Iedereen die in de fabriek werkt, met zijn ploeg. Accounts maakt de beheerder; de autorisatiebeheerder koppelt ze.",
       magWijzigen ? h("button", { class: "knop knop-hoofd", onclick: () => bewerken() }, "Persoon toevoegen") : null),
-    tabel(["Naam", "Ploeg", "Gekoppeld account", "Actief", ""], lijst.map(o => [
-      o.naam, o.ploeg ?? "Geen", o.account ?? "Niet gekoppeld", jaNee(o.actief),
-      magWijzigen ? h("div", { class: "knoppen-klein" },
+    longList(tabel(["Naam", "Ploeg", "Account", "Actief", ...(magWijzigen ? [""] : [])], lijst.map(o => [
+      h("strong", {}, o.naam), o.ploeg ?? "Geen", o.account ?? "Geen", jaNee(o.actief),
+      ...(magWijzigen ? [h("div", { class: "row-actions" },
         h("button", { class: "knop knop-klein", onclick: () => bewerken(o) }, "Wijzigen"),
-        h("button", { class: `knop knop-klein${o.actief ? " knop-gevaar" : " knop-stil"}`, onclick: () => aanUit(o) }, o.actief ? "Uitzetten" : "Activeren")) : "",
-    ])));
+        moreMenu(o.naam, [h("button", { class: "knop knop-klein", onclick: () => aanUit(o) }, o.actief ? "Uitzetten" : "Weer aanzetten")]))] : []),
+    ]), "compact")));
 }
 
 // ---------- Grondstoffen ----------
@@ -561,18 +575,19 @@ export async function grondstoffen() {
           h("span", { class: g.actief ? "" : "inactief" }, g.naam, g.actief ? "" : " (uit)"),
           g.eenheid ?? "",
           stappenTekst(g),
-          h("div", { class: "knoppen-klein" },
+          h("div", { class: "row-actions" },
             g.actief ? h("button", { class: "knop knop-klein", onclick: async () => {
               const r = await kiesGrondstofStappen(g, alle);
               if (r) await wijzig(() => stuur("PATCH", `/beheer/grondstoffen/${encodeURIComponent(g.code)}`, { stappen: r }), "Stappen opgeslagen", opnieuw);
             } }, "Stappen kiezen") : null,
+            moreMenu(g.code, [
             g.actief ? h("button", { class: "knop knop-klein", onclick: async () => {
               const r = await vraag(`${g.code} wijzigen`, [{ naam: "naam", label: "Naam", waarde: g.naam }, { naam: "eenheid", label: "Eenheid", waarde: g.eenheid ?? "", optioneel: true }], "Opslaan");
               if (r) await wijzig(() => stuur("PATCH", `/beheer/grondstoffen/${encodeURIComponent(g.code)}`, { naam: r.naam, eenheid: r.eenheid || null }), "Opgeslagen", opnieuw);
             } }, "Wijzigen") : null,
             h("button", { class: "knop knop-klein knop-stil", onclick: async () => {
               await wijzig(() => stuur("PATCH", `/beheer/grondstoffen/${encodeURIComponent(g.code)}`, { actief: !g.actief }), g.actief ? `${g.code} uitgezet` : `${g.code} weer actief`, opnieuw, () => stuur("PATCH", `/beheer/grondstoffen/${encodeURIComponent(g.code)}`, { actief: g.actief }));
-            } }, g.actief ? "Uitzetten" : "Weer aanzetten")),
+            } }, g.actief ? "Uitzetten" : "Weer aanzetten")])),
         ]), "compact")
       : h("p", { class: "leeg" }, "Nog geen grondstoffen. Voeg er een toe."),
   );
@@ -628,60 +643,57 @@ export async function ploegen() {
   };
 
   toon(
-    kop("Diensten en ploegen", "Diensten zijn de tijdvakken van de dag; ploegen (A, B, … per divisie) draaien die diensten volgens het rooster. Hiermee worden de ploegoverdracht en de cijfers per dienst ingedeeld."),
+    kop("Diensten en ploegen", "Een dienst is een deel van de dag. Alle ploegen draaien hetzelfde rooster, elk vanaf een eigen eerste dag."),
+    h("div", { class: "split-even shift-layout" },
     h("section", { class: "blok beheer-definitie" },
-      h("div", { class: "kop" }, h("div", {}, h("h2", { style: "margin:0" }, "Diensten"),
-        h("p", { class: "sub" }, "Begin- en eindtijd. Een dienst die over middernacht loopt, hoort bij de dag waarop hij begint."))),
+      h("div", { class: "kop" }, h("h2", {}, "Diensten")),
       tabel(["Code", "Naam", "Van", "Tot", ""], lijst.map((p) => [
         h("strong", { class: p.actief ? "" : "inactief" }, p.code), h("span", { class: p.actief ? "" : "inactief" }, p.naam, p.actief ? "" : " (uit)"), p.begint, p.eindigt,
-        h("div", { class: "knoppen-klein" },
+        h("div", { class: "row-actions" },
           h("button", { class: "knop knop-klein", onclick: async () => {
             const a = await vraag(`${p.naam} wijzigen`, [
               { naam: "naam", label: "Naam", waarde: p.naam },
               { naam: "begint", label: "Begint om", waarde: p.begint, controle: tijdCheck },
               { naam: "eindigt", label: "Eindigt om", waarde: p.eindigt, controle: tijdCheck },
-            ], "Opslaan", "Let op dat de diensten elkaar niet overlappen en samen de hele dag dekken.");
+            ], "Opslaan", "De diensten mogen elkaar niet overlappen en dekken samen de hele dag. Loopt een dienst over middernacht, dan hoort hij bij de dag waarop hij begint.");
             if (a) await wijzig(() => stuur("PATCH", `/overdracht/ploegen/${p.code}`, a), "Dienst opgeslagen", ploegen);
           } }, "Wijzigen"),
-          h("button", { class: "knop knop-klein knop-stil", onclick: () =>
+          moreMenu(p.naam, [h("button", { class: "knop knop-klein", onclick: () =>
             wijzig(() => stuur("PATCH", `/overdracht/ploegen/${p.code}`, { actief: !p.actief }), p.actief ? `${p.naam} uitgezet` : `${p.naam} weer actief`, ploegen, () => stuur("PATCH", `/overdracht/ploegen/${p.code}`, { actief: p.actief })) },
-            p.actief ? "Uitzetten" : "Weer aanzetten")),
+            p.actief ? "Uitzetten" : "Weer aanzetten")])),
       ]), "compact")),
     h("section", { class: "blok beheer-definitie" },
       h("div", { class: "kop" },
-        h("div", {}, h("h2", { style: "margin:0" }, "Rooster"),
-          h("p", { class: "sub" }, `Een cyclus van ${r.patroon.length} dagen. Elke ploeg draait hetzelfde rooster, vanaf de eerste dag van zijn eigen cyclus.`)),
+        h("h2", {}, `Rooster van ${r.patroon.length} dagen`),
         h("div", { class: "knoppen-klein" }, h("button", { class: "knop", onclick: roosterWijzigen }, "Rooster wijzigen"))),
       h("ol", { class: "rooster-patroon", "aria-label": "Rooster, dag voor dag" },
         r.patroon.map((c, i) => h("li", { class: c === "-" ? "vrij" : "" }, h("span", { class: "rooster-dag" }, `Dag ${i + 1}`), h("strong", {}, naamVan(c)))))),
     h("section", { class: "blok beheer-definitie" },
       h("div", { class: "kop" },
-        h("div", {}, h("h2", { style: "margin:0" }, "Ploegen"),
-          h("p", { class: "sub" }, "Per ploeg de dag waarop hij dag 1 van het rooster draait. Schuif die dag op om een ploeg later of eerder te laten beginnen.")),
+        h("h2", {}, "Ploegen"),
         h("div", { class: "knoppen-klein" }, h("button", { class: "knop knop-hoofd", onclick: ploegToevoegen }, "Ploeg toevoegen"))),
       r.ploegen.length
-        ? tabel(["Ploeg", "Letter", "Divisie", "Eerste dag van de cyclus", ""], r.ploegen.map((p) => [
-            h("strong", { class: p.actief ? "" : "inactief" }, p.code, p.actief ? "" : " (uit)"), p.letter, String(p.divisie), dagLang(p.cyclus_start),
-            h("div", { class: "knoppen-klein" },
+        ? tabel(["Ploeg", "Divisie", "Draait dag 1 op", ""], r.ploegen.map((p) => [
+            h("strong", { class: p.actief ? "" : "inactief" }, p.code, p.actief ? "" : " (uit)"), String(p.divisie), dagLang(p.cyclus_start),
+            h("div", { class: "row-actions" },
               h("button", { class: "knop knop-klein", onclick: async () => {
                 const a = await vraag(`Ploeg ${p.code} wijzigen`, [
                   { naam: "cyclus_start", label: "Eerste dag van de cyclus", type: "date", waarde: p.cyclus_start, controle: datumCheck },
                 ], "Opslaan");
                 if (a) await wijzig(() => stuur("PATCH", `/overdracht/rooster/ploegen/${p.code}`, a), `Ploeg ${p.code} opgeslagen`, ploegen);
               } }, "Wijzigen"),
-              h("button", { class: "knop knop-klein knop-stil", onclick: () =>
+              moreMenu(`ploeg ${p.code}`, [h("button", { class: "knop knop-klein", onclick: () =>
                 wijzig(() => stuur("PATCH", `/overdracht/rooster/ploegen/${p.code}`, { actief: !p.actief }), p.actief ? `Ploeg ${p.code} uitgezet` : `Ploeg ${p.code} weer actief`, ploegen,
                   () => stuur("PATCH", `/overdracht/rooster/ploegen/${p.code}`, { actief: p.actief })) },
-                p.actief ? "Uitzetten" : "Weer aanzetten")),
+                p.actief ? "Uitzetten" : "Weer aanzetten")])),
           ]), "compact")
         : h("p", { class: "leeg" }, "Nog geen ploegen. Voeg er een toe.")),
     h("section", { class: "blok beheer-definitie" },
-      h("div", { class: "kop" }, h("div", {}, h("h2", { style: "margin:0" }, "Komende 14 dagen"),
-        h("p", { class: "sub" }, "Welke ploegen volgens het rooster welke dienst draaien. Zo zie je meteen of het rooster klopt."))),
+      h("div", { class: "kop" }, h("h2", {}, "Komende 14 dagen")),
       tabel(["Dag", ...(r.dagen[0]?.diensten.map((d) => d.naam) ?? [])], r.dagen.map((d) => [
         dagKort(d.dag),
         ...d.diensten.map((x) => x.ploegen.length ? x.ploegen.join(", ") : h("span", { class: "plan-waarschuwing" }, h("span", { "aria-hidden": "true" }, "⚠ "), "geen ploeg")),
-      ]), "compact")),
+      ]), "compact"))),
   );
 }
 
@@ -708,14 +720,14 @@ export async function oorzaken() {
       } }, "Oorzaak toevoegen")),
     tabel(["Code", "Naam", "Soort", ""], lijst.map((o) => [
       h("strong", { class: o.actief ? "" : "inactief" }, o.code), h("span", { class: o.actief ? "" : "inactief" }, o.naam, o.actief ? "" : " (uit)"), soort(o.categorie),
-      h("div", { class: "knoppen-klein" },
+      h("div", { class: "row-actions" },
         o.actief ? h("button", { class: "knop knop-klein", onclick: async () => {
           const r = await vraag(`${o.code} wijzigen`, [{ naam: "naam", label: "Naam", waarde: o.naam }, { naam: "categorie", label: "Soort", opties: CATEGORIEEN, waarde: o.categorie }], "Opslaan");
           if (r) await wijzig(() => stuur("PATCH", `/stilstand/oorzaken/${encodeURIComponent(o.code)}`, r), "Opgeslagen", oorzaken);
         } }, "Wijzigen") : null,
-        h("button", { class: "knop knop-klein knop-stil", onclick: () =>
+        moreMenu(o.naam, [h("button", { class: "knop knop-klein", onclick: () =>
           wijzig(() => stuur("PATCH", `/stilstand/oorzaken/${encodeURIComponent(o.code)}`, { actief: !o.actief }), o.actief ? `${o.naam} uitgezet` : `${o.naam} weer actief`, oorzaken, () => stuur("PATCH", `/stilstand/oorzaken/${encodeURIComponent(o.code)}`, { actief: o.actief })) },
-          o.actief ? "Uitzetten" : "Weer aanzetten")),
+          o.actief ? "Uitzetten" : "Weer aanzetten")])),
     ]), "compact"),
   );
 }
@@ -781,23 +793,23 @@ export async function pcs() {
         ], "Toevoegen");
         if (r) await wijzig(() => stuur("POST", "/beheer/pcs", { naam: r.naam, ...(r.locatie ? { locatie: r.locatie } : {}) }), `${r.naam.toUpperCase()} toegevoegd`, opnieuw);
       } }, "Pc toevoegen")),
-    tabel(["Pc", "Locatie", "Stappen", "Actief", ""], lijst.map((p) => [
+    longList(tabel(["Pc", "Locatie", "Stappen", "Actief", ""], lijst.map((p) => [
       h("strong", { class: p.actief ? "" : "inactief" }, p.naam), p.locatie ?? "",
       p.stappen.length ? p.stappen.join(", ") : h("span", { class: "sub" }, "Alle stappen"),
       jaNee(p.actief),
-      h("div", { class: "knoppen-klein" },
+      h("div", { class: "row-actions" },
         h("button", { class: "knop knop-klein", onclick: async () => {
           const keuze = await kiesStappen(p, alle);
           if (keuze) await wijzig(() => stuur("PATCH", `/beheer/pcs/${p.naam}`, { stappen: keuze }), `Stappen van ${p.naam} opgeslagen`, opnieuw);
         } }, "Stappen kiezen"),
-        h("button", { class: "knop knop-klein", onclick: async () => {
+        moreMenu(p.naam, [h("button", { class: "knop knop-klein", onclick: async () => {
           const r = await vraag(`Locatie van ${p.naam}`, [{ naam: "locatie", label: "Locatie", waarde: p.locatie ?? "", optioneel: true }], "Opslaan");
           if (r) await wijzig(() => stuur("PATCH", `/beheer/pcs/${p.naam}`, { locatie: r.locatie || null }), "Locatie opgeslagen", opnieuw);
-        } }, "Locatie"),
-        h("button", { class: "knop knop-klein knop-stil", onclick: () =>
+        } }, "Locatie wijzigen"),
+        h("button", { class: "knop knop-klein", onclick: () =>
           wijzig(() => stuur("PATCH", `/beheer/pcs/${p.naam}`, { actief: !p.actief }), p.actief ? `${p.naam} uitgezet` : `${p.naam} weer actief`, opnieuw, () => stuur("PATCH", `/beheer/pcs/${p.naam}`, { actief: p.actief })) },
-          p.actief ? "Uitzetten" : "Weer aanzetten")),
-    ])),
+          p.actief ? "Uitzetten" : "Weer aanzetten")])),
+    ]), "compact")),
   );
 }
 
@@ -808,14 +820,30 @@ const ONDERDEEL: Record<string, string> = { processtap: "Stap", veld: "Veld", ge
   product: "Product", product_stap: "Productroute", veld_product: "Grenzen per product", grondstof: "Grondstof", stap_grondstof: "Grondstof bij stap",
   capaciteit: "Capaciteit per weekdag (vervallen)", capaciteit_dag: "Afwijkende dag (vervallen)", capaciteit_stap: "Capaciteit per stap",
   capaciteit_afwijking: "Afwijkende capaciteit",
-  ploeg: "Dienst", rooster: "Rooster", rooster_ploeg: "Ploeg", stilstand_oorzaak: "Stilstandoorzaak", instelling: "Instelling" };
+  ploeg: "Dienst", rooster: "Rooster", rooster_ploeg: "Ploeg", stilstand_oorzaak: "Stilstandoorzaak", instelling: "Instelling",
+  control_recipe_change: "Wijziging Control Recipe", control_recipe_change_approval: "Goedkeuring wijziging Control Recipe",
+  inspection_wait_limit: "Wachttijd keuring", equipment: "Middel", equipment_asset_assignment: "Machine bij middel", equipment_capability: "Eigenschap van middel", equipment_capability_revision: "Eigenschap van middel, revisie",
+  equipment_capacity: "Capaciteit van middel", equipment_class: "Middelklasse", equipment_class_assignment: "Klasse van middel", equipment_hierarchy: "Locatie of gebied",
+  equipment_property_definition: "Middeleigenschap", equipment_status_history: "Technische status van middel", equipment_workstation: "Middel bij werkstation",
+  execution_input_case: "Invoer om na te kijken", job_dispatch: "Werkuitgifte", job_dispatch_revocation: "Werkuitgifte ingetrokken", job_order: "Batchopdracht",
+  job_order_advance: "Werk naar voren gehaald", job_order_equipment_plan: "Middel bij opdracht", job_order_lot_assignment: "Batch in lot ingedeeld", job_order_personnel_plan: "Personeel bij opdracht",
+  lot_execution_hold: "Lot vastgehouden", master_recipe: "Recept", master_recipe_version: "Receptrevisie", material_property_value: "Materiaaleigenschap", measurement_unit: "Eenheid",
+  measurement_unit_coherent_factor: "Omrekenfactor eenheid", physical_asset: "Machine", product_lot_numbering: "Lotnummering", production_order: "Productieorder", quantity_dimension: "Dimensie",
+  quantity_kind: "Grootheid", recipe_change_impact: "Impact receptwijziging", recipe_change_request: "Receptwijziging", recipe_compatibility_rule: "Receptregel voor middelen",
+  recipe_dependency: "Volgorde in recept", recipe_direct_lot: "Recept zonder batches", recipe_equipment_requirement: "Middelenvereiste", recipe_execution_option: "Uitvoeringskeuze",
+  recipe_formula: "Receptformule", recipe_instruction: "Werkinstructie", recipe_instruction_adjustment: "Toegestane instructiewijziging", recipe_lot_formation: "Lotvorming in recept",
+  recipe_lot_material_scale: "Lotmateriaal", recipe_lot_parameter_scale: "Lotgrens", recipe_lot_rule: "Lotnorm", recipe_material_requirement: "Receptmateriaal", recipe_parameter: "Receptparameter",
+  recipe_parameter_binding: "Parameter bij fase", recipe_parameter_limit: "Receptgrens", recipe_personnel_requirement: "Personeelsvereiste", recipe_procedural_element: "Receptfase",
+  recipe_scaling_binding: "Schaalregel bij materiaal", recipe_scaling_expression: "Schaalformule", recipe_scaling_input: "Invoer schaalregel", recipe_scaling_rule: "Schaalregel",
+  recipe_specification_link: "Specificatie bij recept", recipe_step_binding: "Fase bij processtap", resource_area_scope: "Rechten per gebied", resource_equipment_scope: "Rechten per middel",
+  stilstand: "Stilstand", unit_conversion: "Omrekening", unit_conversion_version: "Omrekening, revisie", work_request: "Lotopdracht", work_schedule: "Productieplan" };
 const KOLOM: Record<string, string> = {
-  gemeten_door: "wie meet", naam: "naam", eenheid: "eenheid", grens_min: "ondergrens", grens_max: "bovengrens", tolerantie: "tolerantie", tolerantie_soort: "tolerantie in", decimalen: "decimalen",
+  gemeten_door: "wie meet", measurement_purpose: "doel van de meting", naam: "naam", eenheid: "eenheid", grens_min: "ondergrens", grens_max: "bovengrens", tolerantie: "tolerantie", tolerantie_soort: "tolerantie in", decimalen: "decimalen",
   verplicht: "verplicht", actief: "actief", rol: "rol", locatie: "locatie", volgnummer: "volgorde", soort: "soort",
-  wachtwoord_wijzigen: "tijdelijk wachtwoord", max_batches: "batches per dag", max_per_dag: "per dag", reden: "reden", procent: "capaciteit (%)", van: "van", tot: "tot en met",
+  wait_minutes: "te laat na (minuten)", wachtwoord_wijzigen: "tijdelijk wachtwoord", max_batches: "batches per dag", max_per_dag: "per dag", reden: "reden", procent: "capaciteit (%)", van: "van", tot: "tot en met",
 };
 const WEEKDAG = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
-const toonWaarde = (v: unknown) => (v === null || v === undefined || v === "" ? "leeg" : typeof v === "boolean" ? jaNee(v) : String(v));
+const toonWaarde = (v: unknown) => (v === null || v === undefined || v === "" ? "leeg" : typeof v === "boolean" ? jaNee(v) : v === "process" ? "proces" : String(v));
 
 function beschrijf(r: Regel): { onderwerp: string; wat: string } {
   const d = (r.nieuw ?? r.oud ?? {}) as Record<string, unknown>;
@@ -849,17 +877,45 @@ export async function logboek() {
   try { regels = await haal<Regel[]>(`/beheer/logboek${qs({ tabel: logFilter, limiet: 300 })}`); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const sel = h("select", { id: "f-onderdeel", onchange: (e: Event) => { logFilter = (e.target as HTMLSelectElement).value; logboek(); } },
-    h("option", { value: "" }, "Alles"), Object.entries(ONDERDEEL).map(([k, v]) => h("option", { value: k, selected: k === logFilter }, v)));
+    h("option", { value: "" }, "Alles"), Object.entries(ONDERDEEL).sort((x, y) => x[1].localeCompare(y[1], "nl")).map(([k, v]) => h("option", { value: k, selected: k === logFilter }, v)));
   toon(
-    kop("Logboek", "Elke wijziging in de instellingen: wie, wat en wanneer. Wachtwoorden staan er nooit in, alleen dat ze opnieuw zijn ingesteld."),
-    h("div", { class: "filters" }, h("label", { for: "f-onderdeel", class: "filter" }, "Onderdeel", sel)),
-    afgekapt(regels.length, 300, "wijzigingen", "Kies een onderdeel om alles daarvan te zien."),
+    kop("Logboek", "Wie welke instelling heeft gewijzigd. Wachtwoorden staan er nooit in, alleen dat ze opnieuw zijn ingesteld."),
+    h("div", { class: "filters" }, h("label", { for: "f-onderdeel", class: "filter" }, "Onderdeel", sel), regels.length >= 300 ? h("p", { class: "sub" }, "Dit zijn de 300 nieuwste. Kies een onderdeel om alles daarvan te zien.") : null),
     regels.length
-      ? tabel(["Wanneer", "Door", "Onderdeel", "Wat", "Wijziging"], regels.map((r) => {
+      ? longList(tabel(["Wanneer", "Door", "Onderdeel", "Wat", "Wijziging"], regels.map((r) => {
           const b = beschrijf(r);
-          return [datum(r.gewijzigd_op), r.gewijzigd_door, ONDERDEEL[r.tabel] ?? r.tabel, h("strong", {}, b.onderwerp), b.wat];
-        }), "compact")
+          return [datum(r.gewijzigd_op), r.gewijzigd_door.startsWith("[") ? h("span", { class: "sub" }, "Geen persoon bekend") : r.gewijzigd_door, ONDERDEEL[r.tabel] ?? r.tabel, h("strong", {}, b.onderwerp), b.wat];
+        }), "compact"))
       : h("p", { class: "leeg" }, "Nog geen wijzigingen."),
+  );
+}
+
+// ---------- Startblokkades (#157, D146) ----------
+interface StartBlockRow { reason_code: string; configuration_block: boolean; product_code: string; step_code: string; step_name: string;
+  reports: number; paper_fallbacks: number; last_reported_at: string }
+let startBlockDays = 30;
+const START_BLOCK_REASON: Record<string, string> = {
+  application_ambiguous: "Het recept zegt niet duidelijk wat er in deze stap per batch moet gebeuren",
+  other: "Andere reden (zie toelichting bij de melding)",
+};
+export async function startBlocks() {
+  const isCurrent = vastHouden();
+  toon(kop("Startblokkades"), laden());
+  let rows: StartBlockRow[];
+  try { rows = await haal<StartBlockRow[]>(`/start-blocks/overview${qs({ days: startBlockDays })}`); } catch (e) { return fout(e); }
+  if (!isCurrent()) return;
+  const daysSelect = h("select", { id: "f-dagen", onchange: (e: Event) => { startBlockDays = Number((e.target as HTMLSelectElement).value); void startBlocks(); } },
+    [7, 30, 90, 365].map((d) => h("option", { value: String(d), selected: d === startBlockDays }, `Laatste ${d} dagen`)));
+  const total = rows.reduce((n, r) => n + r.reports, 0);
+  toon(
+    kop("Startblokkades", "Hoe vaak een stap op de vloer niet kon starten. Ligt het aan het recept, dan kan de ploegleider doorgaan op papier; nainvoeren kan pas als het recept is hersteld."),
+    h("div", { class: "filters" }, h("label", { for: "f-dagen", class: "filter" }, "Periode", daysSelect)),
+    rows.length
+      ? tabel(["Reden", "Ligt aan het recept", "Product", "Stap", "Meldingen", "Doorgaan op papier", "Laatst"], rows.map((r) => [
+          START_BLOCK_REASON[r.reason_code] ?? r.reason_code, r.configuration_block ? "Ja" : "Nee", r.product_code,
+          `${r.step_code} ${r.step_name}`, String(r.reports), String(r.paper_fallbacks), datum(r.last_reported_at)]), "compact")
+      : h("p", { class: "leeg" }, "Geen startblokkades gemeld in deze periode."),
+    total ? h("p", { class: "sub" }, `${total} ${total === 1 ? "melding" : "meldingen"} in totaal.`) : null,
   );
 }
 
@@ -872,6 +928,8 @@ interface ServerStand {
   laatsteBackup: Onderhoud | null; laatsteHersteltest: Onderhoud | null; recent: Onderhoud[];
   waarschuwingen: { niveau: "let_op" | "fout"; tekst: string }[];
   testaccounts?: string[];
+  /** Bevinding 109: werkelijk ingestelde onderhoudsvorm; ontbreekt bij een oudere server (dan onbekend, geen aanname). */
+  maintenance_regime?: "laptop" | "server";
 }
 const SOORT_ONDERHOUD: Record<string, string> = { backup: "Back-up", hersteltest: "Hersteltest", herstel: "Herstel", migratie: "Database-update" };
 const grootte = (b: number | null) => (b === null ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} kB` : `${(b / 1024 / 1024).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} MB`);
@@ -889,41 +947,43 @@ export async function server() {
   let s: ServerStand;
   try { s = await haal<ServerStand>("/beheer/server"); } catch (e) { return fout(e); }
   if (!actueel()) return;
-  const nu = new Date(s.servertijd).getTime();
-  const tegel = (getal: string, tekst: string, extra?: string, nadruk = false, definitie = false) =>
-    h("div", { class: `tegel ${definitie ? "beheer-definitie" : "beheer-gebeurtenis"}${nadruk ? " nadruk" : ""}` }, h("span", { class: "tegel-getal" }, getal), h("span", { class: "tegel-tekst" }, tekst), extra ? h("span", { class: "tegel-extra" }, extra) : null);
-  const b = s.laatsteBackup, t = s.laatsteHersteltest;
-  const meldingen = s.waarschuwingen.length
+  const nu = new Date(s.servertijd).getTime(), b = s.laatsteBackup, t = s.laatsteHersteltest, regime = s.maintenance_regime;
+  // Bevinding 109: alleen "In orde" als de server de hersteltest volgens schema bewaakt. Op een laptop is er geen
+  // automatische hersteltest: dan geen groene herstelclaim. Een oudere server zonder dit veld: onbekend.
+  const status = s.waarschuwingen.length
     ? h("ul", { class: "serverstatus" }, s.waarschuwingen.map((w) =>
         h("li", { class: `status-${w.niveau}` }, h("span", { class: "status-teken", "aria-hidden": "true" }, w.niveau === "fout" ? "!" : "i"), h("strong", {}, w.niveau === "fout" ? "Actie nodig: " : "Let op: "), w.tekst)))
-    : h("p", { class: "serverstatus-ok" }, h("span", { class: "label label-ok" }, "In orde"), " Back-ups en hersteltests lopen volgens schema.");
-  const test = s.testaccounts?.length
-    ? h("p", { class: "sub testaccounts" }, `Testomgeving: ${s.testaccounts.length} testaccount${s.testaccounts.length === 1 ? "" : "s"} met wachtwoord "demo" (${s.testaccounts.join(", ")}). Prima met fictieve testdata; zet ze uit voordat er echte gegevens in komen.`)
-    : null;
+    : regime === "server" ? h("p", { class: "serverstatus-ok" }, h("span", { class: "label label-ok" }, "In orde"), " Back-ups en hersteltests lopen volgens schema.")
+    : regime === "laptop" ? h("p", { class: "serverstatus-ok maintenance-neutral" }, "Geen waarschuwingen. Bij elke start wordt een back-up gemaakt; of die terug te zetten is, wordt op een laptop niet vanzelf getest.")
+    : h("p", { class: "serverstatus-ok maintenance-neutral" }, "Geen waarschuwingen. Of er volgens schema een hersteltest wordt gedaan, is onbekend.");
+  const restoreTest = t ? { value: t.gelukt ? geleden(t.klaar_op, nu) : "Mislukt", text: "laatste hersteltest", tone: t.gelukt ? undefined : "attention" as const }
+    : regime === "laptop" ? { value: "Niet gepland", text: "hersteltest, op een laptop" }
+    : regime === "server" ? { value: "Nooit", text: "laatste hersteltest", tone: "attention" as const } : { value: "Onbekend", text: "laatste hersteltest" };
   toon(
-    kop("Server", "Versie, database, back-ups en hersteltests. De back-ups en hersteltests maakt de server zelf volgens het schema van IT."),
-    meldingen,
-    test,
-    h("div", { class: "tegels server-tegels" },
-      tegel(s.versie, "versie van de applicatie", s.schema ? `database: schemaversie ${s.schema.nummer}` : "database: schemaversie onbekend", false, true),
-      tegel(b ? geleden(b.klaar_op, nu) : "Nooit", "laatste back-up", b ? `${b.gelukt ? grootte(b.grootte_bytes) : "mislukt"} · ${datum(b.klaar_op)}` : undefined, !b || !b.gelukt),
-      tegel(t ? geleden(t.klaar_op, nu) : "Nooit", "laatste hersteltest", t ? (t.gelukt ? t.melding ?? "gelukt" : "mislukt") : undefined),
-      tegel(grootte(s.database.grootte_bytes), "grootte van de database", s.database.naam, false, true),
-    ),
-    h("h2", {}, "Laatste onderhoud"),
-    s.recent.length
-      ? tabel(["Wanneer", "Wat", "Resultaat", "Bestand", "Grootte", "Toelichting"], s.recent.map((o) => [
-          datum(o.klaar_op), SOORT_ONDERHOUD[o.soort] ?? o.soort, resultaat(o), o.bestand ?? "", grootte(o.grootte_bytes), o.melding ?? "",
-        ]), "compact")
-      : h("p", { class: "leeg" }, "Nog geen back-ups, hersteltests of database-updates."),
-    h("h2", {}, "Details"),
-    tabel(["Onderdeel", "Waarde"], [
-      ["Applicatie", s.versie],
-      ["Database", `${s.database.naam}, schemaversie ${s.schema ? `${s.schema.nummer} (${s.schema.naam}, ${datum(s.schema.uitgevoerd_op)})` : "onbekend"}`],
-      ["PostgreSQL", s.database.postgres],
-      ["Node.js", s.node],
-      ["Tijd op de server", datum(s.servertijd)],
-    ], "compact"),
+    kop("Server", "De versie, de back-ups en het onderhoud."),
+    status,
+    h("div", { class: "server-tegels" }, figureTiles([
+      { value: !b ? "Nooit" : b.gelukt ? geleden(b.klaar_op, nu) : "Mislukt", text: b?.gelukt && b.grootte_bytes ? `laatste back-up, ${grootte(b.grootte_bytes)}` : "laatste back-up", tone: !b?.gelukt ? "attention" : undefined },
+      restoreTest,
+      { value: s.versie, text: "versie van het MES" },
+      { value: grootte(s.database.grootte_bytes), text: "grootte van de database" }])),
+    h("section", { class: "blok" }, h("div", { class: "kop" }, h("h2", {}, "Back-ups en onderhoud")),
+      // Bevinding 111: datum op één regel en sorteren op het tijdstip, grootte rechts en sorteren op bytes,
+      // lange bestandsnamen en toelichtingen volledig leesbaar; vaste kop in een eigen scrollvak.
+      s.recent.length
+        ? h("div", { class: "maintenance-log" }, tabel(["Wanneer", "Wat", "Resultaat", "Bestand", "Grootte", "Toelichting"], s.recent.map((o) => [
+            h("span", { class: "maintenance-date", "data-sort": String(new Date(o.klaar_op).getTime()) }, datum(o.klaar_op)),
+            SOORT_ONDERHOUD[o.soort] ?? o.soort, resultaat(o),
+            o.bestand ? h("span", { class: "maintenance-file" }, o.bestand) : "",
+            o.grootte_bytes === null ? "" : h("span", { class: "getal", "data-sort": String(o.grootte_bytes) }, grootte(o.grootte_bytes)),
+            o.melding ? h("span", { class: "maintenance-note" }, o.melding) : "",
+          ]), "compact"))
+        : h("p", { class: "leeg" }, "Nog geen back-ups, hersteltests of database-updates.")),
+    h("section", { class: "blok" },
+      s.testaccounts?.length ? disclosure(`Testaccounts (${s.testaccounts.length})`, h("p", {}, "Accounts met wachtwoord demo, alleen voor fictieve gegevens. Zet ze uit voordat er echte gegevens in komen."), h("p", { class: "testaccounts" }, s.testaccounts.join(", "))) : null,
+      disclosure("Technische gegevens", h("dl", { class: "facts" },
+        [["Database", `${s.database.naam}, schemaversie ${s.schema ? `${s.schema.nummer} (${s.schema.naam}, ${datum(s.schema.uitgevoerd_op)})` : "onbekend"}`], ["PostgreSQL", s.database.postgres], ["Node.js", s.node], ["Tijd op de server", datum(s.servertijd)]]
+          .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])))),
   );
 }
 

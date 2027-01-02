@@ -7,6 +7,403 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- De testreeks werkt weer na de jaarwisseling: de fictieve batches van de invoertest hebben vaste nummers. Het databaseoverzicht en de diagrammen staan op schema 0312. Aan het programma is niets veranderd.
+- Gevonden bij het vooraf doorlopen van de Windows-hertest (#196):
+  - Start een collega net eerder dezelfde stap, dan zegt "Start geweigerd" nu wie er al bezig is, in plaats van "Gegevens zijn ondertussen gewijzigd; laad opnieuw". Ook de ploegleider leest dat bij Invoer om na te kijken.
+  - De uitleg bij het laptoppakket klopt weer: op een ander apparaat werken alleen de portalen. Het invoerscherm verstuurt daar niets, omdat de browser dat zonder beveiligd adres niet veilig toestaat.
+- Schermen volgens het goedgekeurde voorbeeld, deel 6: Maintenance, Beheer, startpagina en hulp (D209, #196, #197, migratie 0312):
+  - Middelen en status: één lijst met wat aandacht vraagt bovenaan. Klik op een middel voor alles over dat middel; daar wijzig je ook de status.
+  - Middelen beheren: links kies je Middelen, Locaties, Klassen of Machines, in plaats van zes blokken onder elkaar. Handelingen staan onder Meer.
+  - Eigenschappen en capaciteit: bij het toevoegen zeg je of de waarde de capaciteit is. Middelen zonder capaciteit staan bovenaan.
+  - Gewone woorden: machine in plaats van fysieke asset, locatie in plaats van knooppunt, Pc's bij middelen in plaats van Werkstationkoppelingen, Rechten per gebied en middel in plaats van Scopemapping.
+  - Een formulier in een venster blijft open als het opslaan niet lukt, met de reden en wat je had ingevuld.
+  - Beheer: per regel één of twee knoppen, de rest onder Meer. Lange lijsten schuiven in hun eigen vak, zodat titel en knoppen in beeld blijven.
+  - Diensten en ploegen: de vier onderdelen staan naast elkaar.
+  - Server: rustiger. Testaccounts en technische gegevens zijn ingeklapt, alle testaccounts worden genoemd, en opgeruimde back-ups staan niet meer in de lijst.
+  - Startpagina: Te doen is uitgebreid (vastgehouden batches, werk om uit te geven, afgewezen recepten, middelen zonder status, waarschuwingen van de server) en zegt ook als er niets wacht.
+  - Autorisatiebeheerders lezen in gewone woorden waar ze rechten geven.
+  - Hulp: in twee kolommen, zonder knoppen die niet bestaan, met nieuwe bladen voor onderhoud, recepten en autorisatiebeheer. De knop Uitleg zegt op elke pagina wat je er ziet en doet.
+  - Planning: bij een geannuleerd lot staat wie het annuleerde, wanneer en waarom.
+  - Verkeerd wachtwoord bij een bevestiging: "Het wachtwoord klopt niet. Er is niets vastgelegd."
+  - Laptoppakket: naast de laatste 5 back-ups blijft er één per dag bewaard van de laatste 7 dagen; bij het bijwerken van de database staat er één regel op het scherm.
+- Schermen volgens het goedgekeurde voorbeeld, deel 5: Manufacturing Operations en Process Engineering (D208, #196, #197, geen databasewijziging):
+  - Batchuitvoering: één lijst met al het uitgegeven werk, wat aandacht vraagt bovenaan. Klik op een batch voor alle stappen met tijden en personen.
+  - Eén woord per stand: Klaar om te starten, Loopt, Vastgehouden door de ploegleider, In beoordeling bij Kwaliteit, Herbewerking open.
+  - Werkvoorraad past op één scherm. Doorlooptijden, Productie per week en Stilstand staan naast elkaar in plaats van onder elkaar; lange tabellen zijn ingeklapt.
+  - Doorlooptijd per week rekent met minuten in plaats van tienden van uren. Overal "6 min" in plaats van "06 min".
+  - Ploegoverdracht: de nieuwste ploeg bovenaan, en bij open werk staat van welk moment die lijst is.
+  - "Invoer ter beoordeling" heet "Invoer om na te kijken": per regel wat er gebeurde, waarom het niet verwerkt is en rechts de knoppen.
+  - Wijzigingen Control Recipe: open aanvragen eerst, de batch kies je uit een lijst.
+  - Process Engineering, Overzicht: welke recepten nog iets nodig hebben en wie aan de beurt is, in plaats van het menu nog eens.
+  - Master Recipes: één lijst met alle recepten, en één pagina per revisie met links de onderdelen. Alles laadt vanzelf; Indienen ter beoordeling staat bovenaan. Een vrijgegeven recept staat in tabellen.
+  - Een rekenregel staat als één blok: de formule en wat elke code betekent.
+  - Receptbeoordelingen: bovenaan wat jij moet doen; per ronde één tabel met wie wat besloot en waarom.
+  - Materialen en Eenheden: een lijst met de gegevens van het gekozen materiaal, en omrekeningen als leesbare zin.
+- Schermen volgens het goedgekeurde voorbeeld, deel 4: Kwaliteit en regelkaarten (D207, #158, #196, #197, migraties 0310 en 0311):
+  - Lotpaspoort: product en order bovenaan, "Waar bestaat dit lot uit?" in één tabel, daaronder de afwijkingen naast de eindkeuring. Een lot met een open herbewerking heet niet meer zomaar gereed.
+  - Lotpaspoort op papier: alle kolommen passen op het blad en de kolomkoppen staan op elke bladzijde.
+  - Batchpagina: bovenaan wat er nu moet gebeuren, daarnaast één tijdlijn met alles wat er met de batch gebeurde, en een weg terug.
+  - Regelkaart: grijs vlak in plaats van gekleurde zones, rood alleen voor buiten de grens, labels nooit over elkaar, cijfers bovenaan en de lijst ernaast. Vanuit een afwijking opent de kaart op dat product, met een cirkel om die meting.
+  - Te beoordelen: knoppen Afkeuren, Herbewerken en Vrijgeven; een batch staat en telt er één keer.
+  - Afwijkingen: past op het scherm, met eigen kolommen voor ondergrens en bovengrens en de keuze Alles, Proces of Product.
+  - Meldingen: alleen wat nog speelt. Dezelfde soort melding over dezelfde batch staat samen, en je krijgt geen melding van je eigen besluit.
+  - De knop Herbewerking blijft zichtbaar en zegt waarom hij niet kan.
+  - Excel: tijden zoals op het scherm (was een uur vroeger), bredere kolommen en lange codes achteraan.
+- Schermen volgens het goedgekeurde voorbeeld, deel 3: Planning (D206, #196, #197, migratie 0309):
+  - Weekplanning: de week in één rij, één dag open, en rechts waarom een dag te vol is, met het deel van de dag per product. Producten zonder capaciteit worden genoemd; het percentage heet dan "minstens".
+  - Meer batches tegelijk naar een andere dag. Klik op een batchnummer voor opmerking, volgorde en laten vervallen. Een vervallen batch houdt de volgorde niet meer tegen.
+  - Stappen plannen en Dagoverzicht tonen ook welke batches volgens de Weekplanning in een stap beginnen, met dezelfde uitleg over de capaciteit. Stappen zonder werk staan op één regel.
+  - Productieorders: links de lijst, rechts één order. Klare en geannuleerde lots staan ingeklapt, zoeken wijst de batch aan, en minder gebruikte handelingen staan achter Meer. Ingetrokken werk heet Ingetrokken.
+  - Een blokkade bij de uitgifte noemt het middel, de persoon of het andere werk met de tijd.
+  - Bezetting: vrije middelen en personen bovenaan, bezet en geblokkeerd apart. Gegevens en één historie staan ernaast; recept en berekeningen zijn ingeklapt.
+  - Capaciteit: per product hoeveel stappen nog ontbreken, in plaats van één getal in het menu. Lotnummers: een voorbeeld tijdens het invullen.
+- Schermen volgens het goedgekeurde voorbeeld, deel 2: het invoerscherm (D203, D204, #196, #197, migratie 0307):
+  - Invullen: nummer en product groot bovenaan, metingen en grondstoffen naast elkaar, de instructie eerst. Onderin staat precies wat er nog te doen is. Technische gegevens staan achter "Meer over deze stap".
+  - De uitslag en een foutmelding hebben een vaste plek; niets verspringt. Een korte melding bedekt geen invoervak.
+  - Kwaliteit ziet rechtsboven wie aan de beurt is (meten, daarna besluiten) en alle metingen in één tabel met ondergrens en bovengrens. "Nu te doen" telt alleen wat je zelf kunt doen.
+  - De lijst van een stap: links wat loopt (eigen werk bovenaan, werk van een ander met de knop Overnemen), rechts wat kan starten, en daaronder wat later is gepland.
+  - Een stap start niet tijdens een stilstand van die stap. Eén knop beëindigt de stilstand en start. Invoer die al eerder gedaan was en later binnenkomt, wordt nog aangenomen.
+  - Na verversen zonder verbinding blijft de lijst met lopend werk staan. Een openstaande lijst ververst elke minuut.
+  - De vaste fictieve testgegevens zijn opnieuw gemaakt; ook daarin start geen stap tijdens een stilstand.
+  - Stilstand is te zien op de tegels, de oorzaak is niet meer vooraf ingevuld en alleen een storing is rood.
+  - De reden van vasthouden staat erbij, een geweigerde start noemt de batch, en een account zonder medewerker krijgt uitleg bij het inloggen.
+- Meldingen voor wie meet bij Kwaliteit (D204, migratie 0306): er staat een keuring klaar, een meting wacht te lang, of de productie staat stil en wacht op Kwaliteit. Zo'n melding blijft staan tot het werk is gedaan.
+- Wachttijd keuringen (D205, migratie 0308): nieuw scherm bij Kwaliteit. Per product en keuring stel je in na hoeveel tijd een meting te laat is; zonder eigen instelling is dat 1 uur. Een keuring die klaarstaat en nog niet is gestart, telt nu ook mee.
+
+- Schermen volgens het goedgekeurde voorbeeld, deel 1 (D203, #196):
+  - Vaste balk bovenaan in alle portalen en op het invoerscherm, met Meldingen, Hulp, je naam en Afmelden steeds op dezelfde plek. Onder je naam staan Wachtwoord wijzigen en de versie, op het invoerscherm ook Alle portalen.
+  - Het menu links toont alleen de onderdelen van het gekozen portaal. Een ander portaal kies je op de startpagina, via "Alle portalen".
+  - Rustiger opmaak op alle schermen: geen gekleurde randen zonder betekenis, geen kader in een kader, een status is tekst met een teken.
+  - In de portalen zijn alle knoppen even hoog met dezelfde letter; een knop verandert nergens meer van maat als hij bezig is.
+  - Een korte melding staat in de portalen op een breed scherm in de balk en bedekt niets.
+  - "Geen verbinding" en "ter beoordeling" zijn weer goed leesbaar: donkere letters op geel.
+  - Wie met het toetsenbord in de balk staat, blijft daar als het scherm ververst.
+
+- Nacontrole fase 6.1 (D202, migratie 0305, alleen teksten):
+  - Toetsenbord: je houdt je plek als een scherm ververst of een venster sluit; velden verdwijnen niet achter de knoppenbalk; regelkaarten zijn met de pijltjes te lezen.
+  - Getallen in recept, eenheden, middelen en planning typ je met een komma; "1.500" wordt geweigerd met uitleg.
+  - Foutmeldingen bij velden altijd in het Nederlands.
+  - Werkuitgifte in alle meldingen, liter als L, juiste enkel- en meervouden, duur in dagen, uren en minuten, gewone namen in het logboek, leesbare lotgenealogie.
+  - Vaste proef voor elk scherm op toetsenbord en tekst; meer schermen in de controle op schermformaten.
+- Laatste bouwpunten van fase 6.1 (D201, migratie 0304):
+  - Metingen op een geweigerde start gaan na afhandeling mee naar "Afgehandeld op de server"; bovenin blijft niets meer rood staan (#195).
+  - De server start werk van een latere dag alleen als de ploegleider het naar voren haalde (#188).
+  - Lots zonder batches: ook zonder verbinding te starten na opnieuw laden, van papier na te voeren, en zichtbaar als Vastgehouden (#193).
+  - Capaciteit per stap rekent met batch of lot en de lotnorm uit het recept (#193).
+  - Knop Herbewerken bij een keuring weggehaald; dat gaat via het portaal Kwaliteit (#194).
+  - Werkuitgifte meldt het als niemand gekwalificeerd is voor een lotfase (#157).
+  - De lijst van een stap blijft staan tijdens het verversen (#190).
+  - Werkuitgifte op laptopbreedte: alle knoppen vallen binnen de tabel.
+
+- Eindcontrole fase 6.1 (H6, #160): doorlopende proef voor een geweigerde start met de echte server, proeven voor de lotgeschiedenis in de vaste reeks, en de knop Uitleg naast de titel op Verzenden.
+
+- Stap per batch of per lot (K7, #160, #193, D200, migratie 0303):
+  - Een engineer kiest per receptfase of de stap per batch of per lot loopt. Dezelfde stap kan dus voor het ene product batches krijgen en voor het andere lots.
+  - Werklijst, werken zonder verbinding, planning, herbewerking en papier nainvoeren volgen die keuze.
+  - De testdata heeft product REF-NIV om dit te proberen (order SCN-NIVEAU).
+  - Testdata hersteld: de plandag van batches stond in 2028. Hij volgt nu de job order.
+
+- Lots zonder batches (K7, #160, D199, migratie 0302):
+  - Een engineer kiest per receptversie: met batches, of rechtstreeks een lot. Grenzen en materialen kunnen meeschalen met de geplande lothoeveelheid.
+  - De planner voegt zo'n lot toe met hoeveelheid en tijd; het lotnummer staat meteen vast. De ploegleider geeft het uit zoals een batch.
+  - Het lot loopt op het invoerscherm door dezelfde stappen als batches van andere producten. De ploegleider kan het vasthouden of naar voren halen.
+  - Het lotpaspoort toont recept, uitgifte en stappen in plaats van een samenstelling.
+  - De testdata heeft product REF-DIR met drie zulke lots (order SCN-DIRECT).
+
+- Pakket, testdata en handleidingen (H5, #160, D196 en D197, migratie 0301):
+  - Een middel waarvan Maintenance nog nooit de technische status heeft vastgelegd, krijgt geen nieuw werk. Werk dat al is uitgegeven, loopt door. Het scherm Technische middelenstatus zet deze middelen bovenaan en heeft de knop Status wijzigen naast de status.
+  - Het laptoppakket heeft kortere bestandsnamen, zodat uitpakken met Verkenner beter lukt. Is het pakket niet volledig uitgepakt, dan zegt START.bat dat.
+  - De testdata heeft een recept met een berekende hoeveelheid en een uitvoeringskeuze, een status voor elk middel en Nederlandse stapnamen.
+  - De vier handleidingen en de uitleg bij het pakket kloppen weer met de schermen.
+
+- Schermen rustiger en duidelijker (H4, #160, D195, migratie 0300):
+  - Startpagina: "Te doen" toont wat er voor jou ligt, met een link.
+  - Planning: per batch zie je of de bezetting rond is en of de geplande tijd al voorbij is. In de keuzelijst staat welke middelen en personen in die tijd bezet zijn. De route van een product staat in de echte volgorde, de capaciteit als balk met aantallen.
+  - Invoerscherm: de kop toont recept, fase en middel naast elkaar en wie heeft afgerond. Instelling en gemeten staan in kolommen. Het voorschrift van een grondstof staat er één keer. Bij elke batch staan product, recept en order.
+  - Afmelden met invoer die nog niet is verstuurd, noemt die invoer en stelt voor om ingelogd te blijven.
+  - Kwaliteit: de batchpagina toont recept, order en keuringen, en legt uit waarom herbewerken soms niet kan. Wie meet, ziet het meetwerk bovenaan.
+  - Middelen staan als boom met Nederlandse namen. Materialen zijn te doorzoeken. Lange invulvensters staan in twee kolommen, met de knoppen altijd in beeld.
+  - Knop Uitleg naast de titel legt begrippen uit, zoals functioneel middel, Control Recipe en werkuitgifte. Werkt ook zonder verbinding.
+  - Eén schrijfwijze voor datum, getallen en grenzen. Geel betekent nu alleen nog dat iemand iets moet doen.
+  - Een foutmelding bij een recept staat bij het formulier waar je opslaat, in gewone taal.
+
+- Kwaliteit: tikfouten, toelichtingen en grenzen op de regelkaart (H3, #160, #187, #191, D192 t/m D194, migratie 0299):
+  - Een tikfout in een meting van Kwaliteit meld je bij de meting. Iemand anders van Kwaliteit keurt de juiste waarde goed met zijn wachtwoord. De oude waarde blijft bewaard.
+  - Vrijgeven kan niet zolang er een gemelde tikfout of dubbele invoer openstaat. Na het besluit verandert de waarde niet meer.
+  - Bij een waarde buiten de grens kun je een toelichting geven. De lijst Afwijkingen toont die, met het recept en de stand van de beoordeling.
+  - De regelkaart toont de grens die bij elke meting is vastgelegd. Verschillen die grenzen, dan staat er geen Cpk.
+
+- Invoerscherm (H4, #183, #184, #185):
+  - Een lot met een bestelde herbewerking heet bij Zoeken "Herbewerking open" in plaats van "Gereed".
+  - Start je een stap en valt de verbinding daarna weg, dan blijft de batch bij Bezig staan.
+  - Is een batch in beoordeling of afgekeurd, dan zegt het scherm vooraf dat je de stap niet kunt afronden.
+
+- Regelkaarten beter leesbaar (H3, #160, bevinding 103):
+  - De grenslijnen heten "regelgrens hoog" en "regelgrens laag". Onder de kaart staat dat de punten op volgorde staan en dat rood daar niet afgekeurd betekent.
+  - Is er 7 dagen of langer niet gemeten, dan staat er een streep. Eén meting is nu ook te zien.
+  - Kies je een product, dan staan alleen de velden in de lijst waarvoor is gemeten.
+
+- Lot goedkeuren met twee personen, en de oude lotvorming weg (H2, #160, #189, D190 en D191, migraties 0297 en 0298):
+  - Heeft een lot een ander aantal batches en vraagt het recept akkoord, dan vormt de operator het lot en keurt de ploegleider het in hetzelfde venster goed met eigen naam en wachtwoord. Beide staan bij het lot.
+  - Het scherm Lotvoorstellen en het samenstellen van een lot uit 4 losse batches zijn weg, ook van papier. Bestaande lots, batches en historie blijven. Weekplanning blijft.
+
+- Batches later in een lot indelen en lotnummers per product (H2, #160, D188 en D189, migraties 0295 en 0296):
+  - Een batch plannen, uitgeven en maken kan nu zonder dat het lot bekend is.
+  - De planner of de ploegleider deelt batches in een lot in, wisselt ze of haalt ze eruit, tot het lot is gevormd. Ook batches uit verschillende productieorders kunnen samen, als het product hetzelfde is. Elke wissel staat met persoon en reden bij de batch.
+  - Voltooide batches zonder lot staan bij de order en in de lotstap.
+  - Een fout wachtwoord bij een bevestiging wordt nu zo genoemd.
+  - Per product stel je de vorm van de lotnummers in. Een nieuw lot krijgt dan meteen zijn nummer; de operator typt niets meer. Zonder instelling blijft het zoals het was.
+
+- Stilstand en middelen (H2, #160, D187, migratie 0294):
+  - Eén knop Stilstand melden op het invoerscherm: kies de hele stap of een middel.
+  - Bij een nieuwe batch ziet de planner hoe lang eerdere batches met dat recept duurden.
+  - Nieuw scherm Middelkaart in Maintenance: gegevens, status, stilstand en historie van één middel, met een periode.
+
+- Werk naar voren halen en meldingen per taak (H2, #160, D186, migratie 0293):
+  - De ploegleider kan uitgegeven werk van een latere dag naar voren halen, met reden en wachtwoord. De batch kan dan direct starten, tot het eind van de dienst. De planning verandert niet; planner en productieleiding krijgen een melding.
+  - Een engineer krijgt een melding als zijn recept is afgewezen.
+  - Meldingen volgen je taak én je product. Wie alleen meeleest, krijgt geen meldingen meer.
+
+- Grenzen bewust vastleggen (H2, #186, D185, migratie 0292):
+  - Een meetwaarde wordt bij werk volgens een recept alleen nog getoetst aan een grens die in het recept staat, of aan de productspecificatie van Kwaliteit. De algemene stapgrens uit Beheer geldt niet meer vanzelf.
+  - In het recept kiest de engineer per meetveld: stapgrens overnemen, eigen grens (vast of meeschalend met de batchgrootte) of bewust geen grens met reden. Zonder keuze kan het recept niet worden vrijgegeven.
+  - Is er geen grens, dan toont het invoerscherm "Geen grens" in plaats van "Binnen grenzen".
+  - Het certificaat toont de grenzen waaraan echt is getoetst.
+  - Een recept met een meeschalende grens kan weer worden gekopieerd.
+
+- Eerste bundel recepten en planning (H2, #160, D184, migratie 0291):
+  - Een recept kan niet meer worden vrijgegeven als een ingaand materiaal bij geen receptfase hoort, twee keer in dezelfde receptfase staat of een andere eenheid heeft dan de grondstof. De melding zegt wat er moet gebeuren.
+  - De planner kan een leeg lot apart annuleren, zonder de hele order.
+  - De planner kan een nog niet uitgegeven batch in tijd verplaatsen.
+  - Vijf blokkades bij de werkuitgifte stonden als "Onbekende blokkade" op het scherm; ze staan er nu in gewone woorden.
+
+- Punten uit de vierde controle van dat herstel (G-H1-B7, #160, D183):
+  - Sla je iets op terwijl een correctie nog loopt, dan toont het scherm ook bij een trage server alle opgeslagen waarden. Kan de pc de actuele stand niet ophalen, dan zegt de melding dat.
+  - Een gekozen middel blijft gekozen als je daarna een instructie bevestigt.
+  - Vulde een collega intussen hetzelfde veld in, dan meldt de pc welke waarde van jou niet is opgeslagen.
+  - Pas je een veld aan tijdens het opslaan, dan krijg je ook een melding als de grondstof niet kon worden opgeslagen of als een correctie het scherm ververste.
+  - Achtergebleven invoer bevestigen en Opnieuw starten gaan door als je zelf opnieuw inlogt.
+  - Duidelijkere meldingen als een ander inlogt of als je bent uitgelogd.
+
+- Punten uit de derde controle van dat herstel (G-H1-B6, #160, D182):
+  - Logt een ander in terwijl jouw handeling nog loopt, dan komt die niet op naam van de ander. Wat nog niet was verstuurd, stopt met uitleg.
+  - De stap waar lots worden gemaakt, verschijnt niet meer over een ander scherm heen als zij laat laadt.
+  - Traag inloggen neemt de pc niet meer over van wie intussen is ingelogd.
+  - Een waarde van een geweigerde start houdt het label "Eerder ingevoerd" tot je haar opslaat.
+  - Een waarde die je opslaat terwijl een correctie nog loopt, blijft zichtbaar. Pas je een veld aan tijdens het opslaan, dan meldt de pc dat die aanpassing niet is meegegaan.
+  - Een late foutmelding bij het kiezen van de pc en het venster van "Etiket printen" komen niet meer over een ander scherm heen.
+
+- Punten uit de tweede controle van dat herstel (G-H1-B5, #160, D181):
+  - Een lot vormen of samenstellen, je wachtwoord wijzigen, stilstand melden en doorgaan op papier halen je niet meer weg van een ander scherm. Wat je daar typt, blijft staan.
+  - Bevestig je een instructie of corrigeer je een waarde, dan blijven andere getypte waarden op hetzelfde scherm staan.
+  - Je krijgt ook een melding als je een stap start of een middel kiest en meteen weggaat, zowel gelukt als mislukt.
+  - Wijzig je je wachtwoord en logt er intussen een ander in, dan blijft die ingelogd.
+  - Batch opzoeken toont na een besluit altijd de nieuwe stand. Kan de lijst van een stap niet worden geladen, dan zie je een uitleg met "Opnieuw proberen".
+
+- Punten uit de onafhankelijke controle van H1 (G-H1-B4, #160, D180):
+  - Ga je naar een ander scherm terwijl de server nog bezig is met "Nu versturen", een besluit of een correctie, dan verschijnt het oude scherm er niet meer overheen. Wat je intussen typt, blijft staan.
+  - "Waarden gecontroleerd" komt ook vrij als eerder opgeslagen invoer is verstuurd terwijl er nog iets getypt staat.
+  - Logt een ander in terwijl jouw Opnieuw starten loopt, dan krijgt die een duidelijke uitleg en een bijgewerkte lijst.
+
+- Kleine punten na de laatste beoordeling van H1 (G-H1-B3, #160, D179):
+  - "Waarden gecontroleerd" werkt ook als je na een verbroken verbinding opnieuw inlogt in een ander tabblad. Wat je had getypt, blijft staan.
+  - Verlaat je Verzenden terwijl het nog laadt, dan verschijnt het niet meer over het volgende scherm heen.
+  - Weigert de server Opnieuw starten terwijl je opnieuw inlogt, dan krijg je altijd de melding.
+
+- Herstel na de herbeoordeling van H1 (G-H1-B2, #160, D178, migratie 0290):
+  - Zonder verbinding toont een stap de nieuwste opdracht die de pc kent. Een terechte start wordt daardoor niet meer geweigerd omdat de lijst verouderd was.
+  - Log je opnieuw in terwijl een venster openstaat, dan gaat je besluit, middelstilstand of middelkeuze gewoon door. Stil stoppen gebeurt niet meer.
+  - Een vastgehouden batch blijft vastgehouden als de herbewerking wordt ingetrokken, en is dan nog vrij te geven in Batchuitvoering.
+  - "Waarden gecontroleerd" werkt zodra er weer verbinding is, zonder het scherm opnieuw te openen. De grenzen in die melding zijn afgerond zoals bij het veld.
+
+- Herstel na de beoordeling van H1 (G-H1-B1, #160, D177, migratie 0289):
+  - Is een lotweging gecorrigeerd nadat de pc de gegevens ophaalde, dan toont de lotstap de oude en de nieuwe grenzen. De melding blijft tot je bevestigt dat je de waarden hebt gecontroleerd.
+  - Een start die op oudere gegevens berust, wordt niet de uitvoering van een herbewerking die daarna is besteld.
+  - Log je in een ander tabblad opnieuw in, dan kun je hier gewoon metingen opslaan. Logt iemand anders in, dan wordt opslaan geweigerd met uitleg. Mislukt opslaan geeft altijd een melding.
+  - Een open venster of gewijzigde keuzelijst verdwijnt niet meer als de verbinding terugkomt, en een lijst blijft staan als de server traag reageert.
+  - De ploegleider kan een batch ook vasthouden bij een herbewerking na voltooiing. Batchuitvoering opent sneller.
+
+- Open herbewerking en lots zonder verbinding (#181, #182, D176, migratie 0288):
+  - Een batch met een open herbewerking heet "Herbewerking open", met stap en reden, tot alles opnieuw is gedaan en gekeurd.
+  - Een herbewerking van een batch die al voltooid was, kan weer op het invoerscherm starten; eerder ontbrak daarvoor het werkpakket.
+  - Een lotstap kun je ook zonder verbinding invullen, met de grenzen en instructies van het recept, als die in het werkpakket op de pc staan. Een middel kiezen blijft alleen met verbinding.
+
+- Rest van uitvoering en werken zonder verbinding (H1), met vier losse punten (#160, #165, #166, #167, #168, D175, migratie 0287):
+  - Na verzending toont een open registratie of lijst vanzelf de stand van de server; getypte invoer blijft staan.
+  - Direct na een start verschijnt niet meer af en toe "Registratie niet gevonden" terwijl de start is aangenomen.
+  - Een lotstap met recept vraagt pas invoer als de receptgegevens er zijn: uit het werkpakket (#182, hierboven) of van de server. Heeft de pc ze niet, dan wordt de start bewaard en volgt de invoer zodra er verbinding is.
+  - Vastgehouden en andere niet te starten batches staan apart van "Klaar om te starten"; de tegels tellen ze apart, ook lots die nog niet compleet zijn.
+  - Herladen zonder verbinding toont de stappen en batches uit het werkpakket, met herbewerking en reden.
+  - Een zaak ter beoordeling noemt batch of lot, stap en receptfase in plaats van een technisch pad.
+  - De geschiedenis van een batch of lot toont de receptfase; een herhaalde fase telt niet als nieuwe poging.
+  - Een laat antwoord van de server overschrijft geen meting die intussen is ingevoerd (#165).
+  - Inloggen in een ander tabblad geldt ook voor de andere tabbladen van die pc (#166).
+  - De keuzelijst bij Middelen is breed genoeg (#167).
+  - Reageert de server niet, dan verschijnt een melding en gaat het scherm verder op de laatst bekende stand (#168).
+
+- Veilig bijwerken en bewaren, bundel vóór de pilot (#170, #173, #174, #176, #177, #179, #180, D174, migraties 0285 en 0286):
+  - Van geweigerde wachtrijinvoer bewaart de server alleen de velden die hij kent (#170).
+  - Een antwoord van de server dat niet te lezen is, telt niet meer als weigering: de invoer blijft wachten en gaat later opnieuw (#173).
+  - Staat er na een update nog een tabblad met de vorige versie open, dan verstuurt dat tabblad niets meer en vraagt het om herladen (#174).
+  - Werkt de opslag op de pc maar half, dan wacht alleen de invoer die er last van heeft; de rest gaat door, met uitleg op het scherm Verzenden (#176).
+  - Een afgesloten zaak van een collega houdt het keuringsbesluit niet meer tegen tot die collega weer inlogt; een open zaak wel, met de melding dat het bij de ploegleider ligt (#177).
+  - Kleine verbeteringen in de tests van #178 (#179).
+  - Een afronding die opnieuw wordt verstuurd omdat het antwoord niet aankwam, geeft geen valse weigering meer (#180, migratie 0286).
+  - Ook een leeg antwoord of een foutpagina van een tussenstation telt als onzeker; een vaststaande uitkomst die alleen in het tabblad staat, houdt elke ronde tegen (herstel na G-170-B1).
+  - Ook batchnummer en stapcode van geweigerde invoer komen alleen uit bekende velden (herstel na G-170-B2).
+
+- Akkoord op een gemeld middel kijkt naar het moment van ontvangst (#178, D173, migratie 0283): lag het gemelde moment bij ontvangst te ver vooruit, dan telt bij een later Akkoord nog steeds elke blokkade van dat middel tijdens de stap, ook als de klok dat moment inmiddels heeft ingehaald. Eerder kon zo'n melding na een korte blokkade toch Akkoord krijgen. Dat geldt nu ook precies op de grens van 15 minuten (migratie 0284, G-178-B1 T01): bij reden "tijd" kijkt Akkoord altijd naar elke blokkade tijdens de stap.
+
+- "Werk klaar" in een lotstap zonder verbinding (#169 pakket 3, D167, D172, migratie 0282): zonder verbinding meld je bij Middelen welk middel je hebt gebruikt, met de knop "Werk klaar melden". De pc bewaart dat met de tijd van nu; met verbinding controleert de server het middel op dat moment. Klopt het, dan staat het vast als gekozen en rond je de stap af. Klopt het niet of weet de server het niet zeker, dan komt het bij Invoer ter beoordeling, waar een andere ploegleider Akkoord of Niet akkoord kiest. Een middel dat toen geblokkeerd was, kan geen akkoord krijgen. Een middel dat tijdens de stap geblokkeerd was, krijgt nooit akkoord, ook niet als er een andere reden bij staat. Opnieuw starten (pakket 2): een weigering bij een tweede poging laat het ID staan, tenzij de server bevestigt dat de registratie niet bestaat (Q01, S03); extra tests voor "Bezig" en scannen met verbinding (Q02, Q03).
+
+- Opnieuw starten na een geweigerde start (#169 pakket 2, D167, D171): weigert de server je start, dan staat die batch bij jou weer in de werkvoorraad van de stap, met "Start geweigerd" en de knop "Opnieuw starten". Dat kan alleen met verbinding en is een nieuwe start, die de server opnieuw toetst. De geweigerde start en de invoer die erop wachtte, blijven bewaard en geblokkeerd, en de ploegleider ziet de zaak nog. Lukt de nieuwe start, dan staan je eerdere meetwaarden klaar in het formulier, gemarkeerd als "Eerder ingevoerd"; ze gaan pas mee als je zelf opslaat. Valt de verbinding weg tijdens het starten, dan probeer je opnieuw en geldt dat als dezelfde start. Achtergebleven invoer: de herkomst telt niet meer als bevestigd als na die persoon iemand anders op de pc inlogde, of bij een gedeeld account.
+
+- Achtergebleven invoer van een collega (#169 pakket 1, D167, D170): werkte er na jou iemand anders op de pc, dan zie je je niet verstuurde invoer bij Verzenden en bevestig je die met je wachtwoord; daarna gaat hij op jouw naam naar de server. Is de collega er niet, dan stuurt een ploegleider zijn invoer met een reden naar Invoer ter beoordeling. Die waarden tellen niet vanzelf mee en komen nooit op een andere naam; een ander dan de ploegleider sluit de zaak af. Kan de server niet bevestigen dat die collega rond het tijdstip van de invoer als laatste op deze pc ingelogd was, dan staat bij de zaak "Herkomst volgens de pc". Invoer onder een naam zonder eigen account kan ook worden doorgestuurd, als onbevestigde zaak. Database: migratie 0281 (alleen uitbreidingen).
+
+- Weigering die de pc niet kan bewaren (#172, #175, D169): weigert de server een regel en lukt het bewaren van die weigering op de pc niet, dan gaat de regel niet steeds opnieuw naar de server, ook niet vanuit een ander tabblad of na herladen. Werkt de opslag weer, dan wordt de weigering alsnog als geweigerd getoond, zonder nieuwe verzending. De melding "Opslaan op deze pc mislukt" blijft staan zolang zo'n aangenomen of geweigerde regel nog niet is bijgewerkt, ook als andere regels intussen goed gaan. Een geweigerde start die de pc nog niet kon bewaren, houdt vervolginvoer voor die registratie gewoon tegen, en zolang de pc niets kan bijwerken, gaat er niets naar de server.
+
+- Verzonden is niet geweigerd (#171, D168): neemt de server een regel uit de wachtrij aan en lukt daarna het bewaren op de pc niet, dan krijgt die regel niet de status geweigerd en gaat hij niet nog eens naar de server, ook niet vanuit een ander tabblad of na herladen. Werkt de opslag weer, dan wordt de regel alsnog weggehaald zonder te versturen. Een fout op de pc vóór het versturen telt ook niet als weigering; de regel blijft dan gewoon wachten. De balk meldt "Opslaan op deze pc mislukt", met het aantal geweigerde regels erbij als die er zijn. Grens: zie D168.
+
+- Middel kiezen in een lotstap (#163, D165): Kiezen werkt weer. De keuze gaat rechtstreeks naar de server en staat er pas na diens bevestiging; andere, al getypte of nog niet verstuurde invoer blijft staan. Zonder verbinding is de knop uit, met de reden erbij. Blijft het antwoord uit, dan toont het scherm de knop "Controleer" met dat middel; een ander middel kiezen kan pas als dat is uitgezocht, ook na herladen. Houdt niet-verstuurde invoer van een collega op die pc de keuze tegen, dan kan een ploegleider met reden en wachtwoord een uitzondering maken (D166); die staat als open punt bij Invoer ter beoordeling. Geweigerde verzoeken met een wachtwoord worden nergens bewaard.
+
+- Late weigering van een eerdere sessie (#164): antwoordt de server pas na een persoonswissel of nieuwe aanmelding dat de vorige sessie is verlopen, dan vraagt het invoerscherm de nieuwe gebruiker niet meer om opnieuw in te loggen. De wachtende invoer blijft van degene die hem invoerde: bij een nieuwe aanmelding van dezelfde persoon wordt hij alsnog verstuurd, bij een andere persoon nooit onder diens naam. Verloopt de huidige sessie, dan verschijnt "Opnieuw inloggen nodig" zoals voorheen.
+
+- Geweigerde offline invoer (#161, D164, migraties 0275–0278): een actie uit de wachtrij die de server weigert, blijft op de pc staan. Bevestigt de server een eigen centrale zaak voor precies dat verzoek en die inhoud, dan staat hij onder "Centraal ter beoordeling" zonder verwijderknop, met in de statusbalk "Verbonden · n ter beoordeling". Na afwijzing of afhandeling gaat hij definitief naar "Afgehandeld op de server" op de pc: telt nergens meer mee, wordt nooit opnieuw verstuurd en nooit automatisch gewist. Een afgewezen meting maakt een optimistische lokale kopie van die registratie ongeldig tot een nieuwe serverversie; offline verschijnt dan een melding. Nieuwe invoer wordt altijd op de actuele lokale kopie toegepast, zodat een open formulier geen oude, afgewezen waarde terugzet; past de invoer niet meer bij die kopie, dan verschijnt een melding en wordt niets opgeslagen. Een afgewezen start of lotvorming blokkeert verdere invoer, correcties, keuringsbesluiten en conflictoplossing op die registratie voor alle operators op de pc. Zonder bevestiging blijft de regel rood; alleen een gewone, nooit bevestigde weigering kan de operator zelf verwijderen. Verzenden gebeurt alleen nog in browsers met Web Locks (anders de melding "Browser niet ondersteund: niets verstuurd"). Geldt voor alle wachtrijhandelingen; oudere pc's blijven werken.
+
+- Schermregressies PR #35 (#161): het lotpaspoort toont de afwijkingen weer bovenaan, met de lotgenealogie direct daaronder. Verouderde schermtests bijgewerkt na eerdere schermwijzigingen (kolomnamen, "Wacht op Kwaliteit", werkuitgifte, procesregelkaarten, ingeklapte receptfasen, filters en sorteerpijlen). De ERD-diagrammen tonen de H3a-tabellen.
+
+- Herstel H3a-B13 (#160, 82/98/101, migratie 0274): de lotgenealogie controleert bij herwerk ook dat de start van de bron niet later binnenkwam dan haar afronding, en dat de pc-starttijd van de bron en de tijden van keuringen geldige waarden zijn. Geen nieuwe rechten.
+
+- H3a-B12 (#160, 82/98/101, D163): vastgelegd dat de lotgenealogie de herwerkketen zelf bewijst. Overige schrijfregels (open stap of keuring elders in de batch, autorisatie, operator, reden, stap- en batchstatus) zijn operationele poorten die de database bij het schrijven afdwingt. Proeven aangevuld; geen database- of schermwijziging.
+
+- Herstel H3a-B11 (#160, 82/98/101, migratie 0273, D162): bij herwerk controleert de lotgenealogie alle onderdelen van "afgerond" (eerdere pogingen, onbekende pogingen, keuring en ongeldig makend herwerk) op de vastgelegde controlemomenten met de tijden van de server. De tijd op de pc hoeft alleen geldig te zijn. Geen nieuwe rechten.
+
+- Herstel H3a-B10 (#160, 82/98/101, migratie 0272, D162): de database legt voortaan vast wanneer bij een herwerkopdracht en bij de start de bron is gecontroleerd. De lotgenealogie gebruikt die momenten als grens, ook voor de bron zelf. Opdrachten zonder vastgelegd moment gelden als niet eenduidig. Geen scherm-, API- of rechtenwijziging.
+
+- Herstel H3a-B9 (#160, 82/98/101, migratie 0271): bij herwerk telt de lotgenealogie alleen eerdere pogingen die de server op het moment van de opdracht en van de start al had ontvangen, niet de tijd op de pc. Ontbreekt een ontvangsttijd, dan geldt de herwerkgeschiedenis als niet eenduidig. Geen nieuwe rechten.
+
+- Herstel H3a-B8 (#160, 82/98/101, migratie 0270): de lotgenealogie vergelijkt iedere vastgelegde receptregel exact met de regel zoals die bij het vormen is vastgelegd, ook als een leeg veld ontbreekt. De eerdere pogingen vóór herwerk worden zowel op het moment van de opdracht als bij de start gecontroleerd. De browserproef meet een geweigerde afdruk nu in het weigerende scherm zelf. Geen nieuwe rechten.
+
+- Herstel H3a-B7 (#160, 82/98/101, migratie 0269): de lotgenealogie vergelijkt de bevroren schaalregels veld voor veld met het recept, controleert de eenheid van een gemeten lotgrens, de exacte uitgevoerde receptstap en de volledige veldcontext van iedere meetbron, en is bij ontbrekende waarden streng. Herwerk wordt pas na de opdracht gestart en de bronstap moet een eigen plek in de route hebben. Nieuwe proeven voor lotnorm 1/4 en de upgrade vanaf versie 0020. Geen nieuwe rechten.
+
+- Herstel H3a-B6 (#160, 82/98/101, migratie 0268): de lotgenealogie toetst bevroren lotgrenzen en meetbronnen aan de receptregels, het invoerveld, de bevroren revisie en de toestand op het meetmoment, en blijft de momentopname eisen als alleen de batches van het lot nog naar een contractrecept wijzen. Herwerk wordt ook bij de start getoetst; het scherm vergelijkt de vormingsstap van het contract. De fictieve testdata en `naar_nu.sql` verschuiven nu ook de tijden in het bevroren lotcontract mee, zodat de lotgenealogie van de demolots weer leesbaar is (alle 134 lots waren eerder 'niet eenduidig'). Geen nieuwe rechten.
+
+- Herstel H3a-B5 (#160, 82/98/101, migratie 0267): de lotgenealogie eist de momentopname van ieder lot waarvan het recept of de activering een lotcontract vereist, controleert dat de bevroren meetbronnen precies één eigen batch, registratie en meetwaarde per deelnemer zijn, behandelt een ontbrekende sleutel in de latere samenstelling als ontbrekend gegeven, en toetst herwerk aan de toestand op het moment van de opdracht. Het scherm controleert ook vormingsregistratie, toepassing, herwerkstap en dubbele keuringen. Geen nieuwe rechten.
+
+- Herstel H3a-B4 (#160, 82/98/101, migratie 0266): de lotgenealogie controleert nu ook verplichte gegevens van gekoppelde lots, de vastgelegde momentopname bij een lottoepassing en de bronnen van bevroren meetgrenzen; een ontbrekend verplicht gegeven maakt het lot altijd niet beschikbaar. Een eerder afgesloten vasthouding en een ontbrekende oude receptsleutel maken een historisch lot niet langer onterecht onbeschikbaar; herwerk na een receptwijziging wordt correct herkend. Het scherm weigert tegenstrijdige koppelingen tussen registraties, keuringen en herbewerkingen. Geen nieuwe rechten.
+
+- Herstel H3a-B3 (#160, 82/98/101, migratie 0265): de lotgenealogie volgt nu ook rondes, receptfasen, opgeslagen toepassingsgegevens en gekoppelde andere lots; een onvindbare koppeling maakt het lot niet beschikbaar. Strengere bewijsregels voor vorming, afkeur en pogingen. Een lezing duurt nu tientallen milliseconden in plaats van bijna twee seconden.
+
+- Herstel H3a-B2 (#160, 82/98/101, migratie 0264): de lotgenealogie controleert eerst alle gekoppelde batches, opdrachten, recepten en registraties; ontbreekt er één of mag de lezer er één niet zien, dan is het lot niet beschikbaar. Strengere controle van activering, uitsluiting en pogingen, overgang altijd "niet van toepassing", Excel-tijden ook voor losse batchbesluiten, en een vast aantal databasevragen ongeacht het aantal batches. Geen nieuwe rechten.
+
+- Herstel H4/H5 (#160, 37/108/109/110/111/113, tijdelijke taakbranch): duur overal in d/u/min zonder weggevallen minuten, sorteren op de echte minuten; back-up bij start meldt naam, plek en grootte en apart of het vastleggen lukte; Beheer → Server claimt op een laptop geen geteste herstelbaarheid; handmatig terugzetten staat in het onderhoudslogboek als herstel; onderhoudslogboek met vaste kop en leesbare datum en tekst. Geen rekenregels, rechten of migraties gewijzigd.
+
+- H3a (#160, 82/98/101) in ontwikkeling. Het lotpaspoort en de invoer onderscheiden actuele batches van de samenstelling bij vorming. Voor Excel en afdruk wordt het lot opnieuw opgehaald. De controle op een andere lotvrijgave wacht op correctie van het testontwerp.
+
+- Herstel H4 (#160, 89/90/91/94/100/126): kwaliteitswerkstatus en rolhint, bestaande beslistijd, tabelacties gekoppeld aan actuele tabel en uniforme actie bij overname. Geen gewijzigde keuring of rechten.
+
+- Herstel H4 (#160, 45/76/87): duidelijke recept- en middelcontext, eenmalig label voor optionele grondstoffen en L-weergave, afrondbevestiging met concrete batch/lot en opgeslagen afwijkingen. Geen gewijzigde vrijgave- of meetlogica.
+
+- Herstel H3a (#160, 82): lotregistratie en lotkaart tonen op verzoek de actuele batchleden via bestaande persoonlijke lotleestoegang; geen offline terugval of nieuw leesrecht. Historisch contractbewijs en regressies open.
+
+- Herstel H3 (#160, 92/102): invoer belooft geen directe correctie van kwaliteitsmetingen; generieke correctieknop daar verwijderd. Certificaatconcept verduidelijkt getoonde grens en opgeslagen beoordeling, verklaring vóór kenmerken, conceptaanduiding bovenaan en exact gelijke resultaten eenmaal met aantal. Historische herdruk en uitgifteblokkade behouden; gecontroleerde kwaliteitscorrectie, bronbewijs en regressies open.
+
+- Herstel H3a (#160, 82/98/101): lotpaspoort toont opgeslagen vormingsbewijs, batchnorm en afwijkingsreden, vormer en goedkeurder, deelnemende batchreceptrevisies en export. Oude lots zonder bewijs blijven onbekend. Geen nieuwe leesrechten; OpenAPI-generatie en regressies open.
+
+- Herstel H3 (#160, 105): kwaliteitsmeettabellen exporteren numerieke bronwaarden, afzonderlijke eenheden, UTC-datums, oorspronkelijke invoerder en correctie plus selectieblad. Zichtbare sortering/filters behouden; andere exports ongewijzigd. Excel-regressie open.
+
+- Herstel H3a (#160, 97): oorspronkelijke meetinvoer en effectieve correctie als afzonderlijke read-only API-feiten; paspoort en afwijkingen tonen deze in plaats van stapoperator/afronding. Oude velden en bestaande rechten blijven. OpenAPI-generatie en regressies open.
+
+- Herstel H3 (#160, 41/104): procesregelkaart toont vastgelegde meetafwijkingen onafhankelijk van statistische signalen en trekt geen actuele veldgrens als historische receptgrens. Historische beoordeling en rekenmethode ongewijzigd; exacte grensprojectie en regressiebewijs open.
+
+- Herstel H4 (#160, 3/14/15): procedurefasen compact uitklapbaar; Master Recipes toont laatste beoordelingsronde en afwijzingsonderbouwing binnen bestaande persoonlijke leestoegang. Open domeinen en persoonlijke taken duidelijker; bestaande autorisatie en besluitroutes onveranderd. Tests open.
+
+- Herstel H2a/H4 (#160, 4/24/44/62/125): beschikbare bevroren receptmaterialen apart van werkelijk gebruikte grondstoffen; expliciete waarschuwing bij ontbrekende of afwijkende koppeling. Proefberekening toont identieke invoerfeiten eenmaal en behoudt exacte decimale tekst. Geen gewijzigde rekenregel of materiaalacceptatie; tests open.
+
+- Herstel H2b/H4 (#160, K1, 16/23/71): Werkuitgifte in planning en invoerhulp; controle toont nog te bevestigen werk en vervalt bij selectiewijziging. Bestaande rechten en serverroutes ongewijzigd. Regressiebewijs open.
+
+- Herstel H4 (#160, 50/51/75): Invoer ter beoordeling is neutraal benoemd; status en uitklapbare technische details zijn herkenbaarder. Online/offline-herkomst wordt niet gegokt. Visuele en browserregressie nog open.
+
+- Herstel #160: geïsoleerde serverproef voor bindende startuitkomsten en persoonlijke raadpleging (0260/0262), plus geïsoleerde proefbediening voor configureerbare rollen (0261). De normale werkomgeving krijgt geen inschrijving of activering.
+
+- Herstel H1b (#160): een geweigerde start blokkeert nieuwe invoer voor die registratie. Verzenden bewaart de oorspronkelijke start en de weigering voor beoordeling.
+
+- Herstel H1a (bevinding 48, #160): een bekende vastgehouden batch toont geen startknop of receptblokkade-uitweg; ook scannen en rechtstreeks lokaal starten worden bij de bekende hold tegengehouden. De server blijft leidend. Conceptcorrectie, regressiebewijs open.
+- Besluiten na de review van 7 december (0259, D155–D158, #160): (1) de planner en de productieleiding kunnen bij Productieorders en werkvrijgave **Gekozen batches controleren**; ze zien per batch waarom die wel of niet vrijgegeven kan worden en "Klaar voor vrijgave door de ploegleider". Vrijgeven blijft bij de ploegleider. (2) Middelstilstand melden kan op elke pc met een gekoppeld middel; de stap hoeft niet meer aan de pc gekoppeld te zijn. Zonder middel zegt het invoerscherm dat Maintenance het middel aan de pc koppelt. (3) Bij een vastgehouden batch op het invoerscherm staat voor wie mag vasthouden de knop **Naar Batchuitvoering**, die alleen die batch toont. Nieuw recht `dispatch.preview`; nieuw veld `may_release` in de controle (oudere schermen negeren het).
+- Windows-hertest fase 6.1, ronde 1 (0257–0258, D154, #160): (1) receptbeoordelingen tonen per ronde de uitkomst: "Afgewezen door … · opnieuw ingediend als ronde N" of "Vervangen door ronde N", ook zonder het dossier te laden; (2) Control Recipes en de batchuitvoering tonen receptfasen in de volgorde van de procedure (PS1 … PS18) in plaats van op code; (3) werkvrijgave: kolom **Opdracht**, getallen zonder overbodige nullen en met komma, waarschuwingen geel en blokkades rood, personeel met eerst "Maak een keuze" en een aparte keuze **Zonder naam (later invullen)**, melding "Opgeslagen", uitleg van de berekening inklapbaar; (4) Batchuitvoering: samenvatting "Bezig: … · n van m fasen afgerond", fasen inklapbaar en een filter op stand; (5) invoerscherm: duidelijke tekst als er vandaag geen werk klaarstaat (werk voor later verschijnt op die dag; spoedwerk via de ploegleider) en uitleg als middelstilstand hier niet kan (pc niet aan stap of middel gekoppeld); (6) startpagina: duur in minuten, uren en dagen, en een betere melding voor wie geen portaal heeft; (7) regelkaarten (voorstel 8): geen keuze Soort meer, elke soort in zijn eigen portaal met een link naar het andere; bij een procesparameter wisselen tussen **Verschil met instelling** en **Gemeten waarde**; **Trend per veld** is vervallen, Afwijkingen en het overzicht linken naar de regelkaart.
+- Leesbare schermen voor de hertest (0256, D153, W07-UX09/10/11, W12-UX01): receptbeoordelingen tonen bovenaan de actuele status, wie indiende en wie vrijgaf, een beoordelingsmatrix per domein en een besluitenhistorie met moment, besluit, persoon en onderbouwing. De vastgezette receptinhoud is per onderdeel uit te klappen; de server-JSON en alle ID's staan ingeklapt onder Technische gegevens. Vrijgaveblokkades noemen het onderdeel ("Onderdeel: Materiaal LM1") in plaats van code en record-ID. Overal in Process Engineering staan personen als gebruikersnaam en tijden als "22 okt 2026, 18:03". Meldingen hebben een sluitknop, blijven staan zolang de muis erop staat en duren langer (bevestiging 5 s, informatie 10 s, fout 15 s).
+- Recept kopiëren (0255, D152, W46-02-I, W07-UX07): Process Engineering kan bij elke revisie kiezen voor **Kopiëren als nieuwe revisie** of **Kopiëren als nieuw recept**. De kopie is een concept met alle receptinhoud, nu ook de lotvorming, lotgrenzen en lotmaterialen; besluiten, vrijgave, MOC-dossier en geschiedenis gaan niet mee. Bij de kopie staat "Kopie van … revisie …". Nieuw: `POST /recipes/versions/:id/copy`; de receptlijst geeft bij een kopie `copied_from`. De hulp voor operators legt de receptmaat bij grondstoffen, Middelen kiezen en "(2e)" bij een herhaalde lotstap uit (de ploegleider krijgt alleen "(2e)", zodat zijn blad op één A4 past).
+- Lotketen compleet (0251–0254, D151, #159): (1) middelen in lotstappen: de operator kiest bij de start een vrije, geschikte middel (bijvoorbeeld een verpakkingslijn) in het nieuwe onderdeel Middelen van het invoerscherm; afronden kan pas daarna; afhankelijkheden in lotfasen zijn uitvoerbaar. (2) Materialen in lotstappen met een lotgrondslag (vast, per aantal batches of naar de batchmassa); Process Engineering stelt die in bij Lotmaterialen. (3) Lotgrenzen en lotmaterialen kunnen meeschalen met een weging eerder in het lot; de grens wordt bij de start van de stap vastgezet. (4) Dezelfde lotstap mag twee keer in een recept; het systeem kiest automatisch de volgende en het scherm toont bijvoorbeeld "PS17 (2e)". De testgegevens bevatten van alles een voorbeeld: verpakkingslijnen bij PS18, lotmaterialen in PS16, het lotgewicht in PS18 op de weging bij vorming en bij PRD-B een nacontrole PS17 na het verpakken.
+- Opruimen lotketen (0250, D150, #159): de ongebruikte overgangsregeling voor open werk van vóór de lotketen (D139/D141) is verwijderd: overgangsbewijs, activering via een overgang, de vergelijkingsfuncties en de kolommen die ernaar verwezen. Een lot wordt alleen nog gevormd volgens de normvrijgave van het work request zelf. De migratie stopt zonder iets te wijzigen als een database toch overgangsbewijs bevat. De databasetests van het lotcontract gebruiken nu een eigen opzet met een vormingsfase in het recept. `tools/function_sources.py` verwerkt nu ook `DROP FUNCTION`. Schermen en API ongewijzigd.
+- WP5.4 materialen (0249, D149, #159): het recept bepaalt per receptfase welk materiaal en hoeveel. Het invoerscherm toont bij de grondstof de receptmaat ("Recept: 120 kg (materiaal MAT-GS-A, revisie 1)"); de operator vult partij en gebruikte hoeveelheid in. Een grondstof die niet bij de receptfase hoort, of een lege hoeveelheid, wordt geweigerd, en afronden kan pas als elk receptmateriaal is vastgelegd. Het offline werkpakket draagt de materialen mee. De vrijgave blokkeert een materiaal zonder gekoppelde grondstof en een schalende hoeveelheid in een lotfase. De testgegevens hebben nu een materiaalcatalogus (grondstof en hulpstof, met eenheid en koppeling) en receptmaterialen: 120 kg per 400 kg voor GS-A en GS-B, vast 2 l HS-C. Nieuwe schermtest `materialen.mjs`.
+- WP5 lotketen verder (0247–0248, D148, #159): lotgrenzen kunnen in alle lotfasen meeschalen met de gemeten massa van de deelnemende batches; de vorming berekent en bevriest ze in één keer. Werkinstructies en kwalificaties in lotfasen werken nu: een lotstap toont de instructies, afronden kan pas na bevestiging, en wie een lotstap start of afrondt heeft de vereiste kwalificatie nodig (bewijs per handeling). Vereisten die alleen lotfasen raken, horen niet meer bij de planning van een job order. De testgegevens bevatten een weegkwalificatie bij vorming, een etiketinstructie bij verpakken en lotgewicht op batchmassa.
+- WP5 lotvorming (0246, D148): het lot wordt gevormd en uitgevoerd volgens het vrijgegeven recept. Process Engineering wijst in onderdeel 7 de vormingsfase aan en kiest per lotgrens vast, per aantal batches of per gemeten batchmassa; zonder die keuzes kan een recept met lotfasen niet worden vrijgegeven. Lotstappen lopen via de bestaande schermen; de server koppelt iedere registratie aan de juiste lotfase en poging en past de bevroren lotgrenzen toe (bijvoorbeeld 3 van 4 batches: drie kwart van de gewichtsgrens). Het invoerscherm toont bij een lotstap het lotcontract met de geldende grenzen. Een batch is klaar zonder de lotfasen. De testgegevens bevatten nu recepten met lotfasen.
+- W46-12-A (0245, D147): regelkaarten zijn gesplitst naar het doel van de meting. Process Engineering heeft **Procesregelkaarten**, Kwaliteit heeft **Productregelkaarten**; wie beide mag lezen, kiest de andere soort met **Soort**. Of een veld een proces- of productmeting is, stel je in bij Beheer → Stappen en velden (en in het Excel-sjabloon, kolom Doel); bestaande velden zijn ingedeeld (keuringsstap of meting door Kwaliteit = product). Nieuwe leesrechten per soort: Process Engineering, Kwaliteit, Manufacturing Manager, ploegleider en analist zien beide, Maintenance alleen procesregelkaarten; operator en planner zien geen regelkaarten meer. Met een recht voor één product kies je eerst dat product. In de hulp heet de productkeuze nu het blauwe vak.
+- W46-02-H (tweede deel, 0244): schaalformules schrijf je nu in gewone notatie (`BATCH * AANDEEL / DICHT`, met + − × ÷ ^ en haakjes) in plaats van stap voor stap in postfix; knoppen voegen invoercodes en tekens in, en het scherm meldt meteen wat er niet klopt (rekenteken zonder invoer, haakje, vast getal in plaats van een constante-invoer). Opgeslagen wordt dezelfde reeks als voorheen. Nieuw: **Proefberekening** met een geplande hoeveelheid, via dezelfde rekenregels als de werkvrijgave (`recipe_scaling_trial`, alleen lezen), met uitkomst en SI-invoer of de reden waarom de regel nog niet uit te rekenen is. Handleiding Process Engineer stap 10. Bij de conceptvalidatie staat bij elke blokkade een knop **Naar het onderdeel** (of **Naar de procedure**); de receptinhoud wordt zo nodig eerst geladen.
+
+- #157 deel 2 (D146, 0243): op het invoerscherm staat bij een batch die niet kan starten de knop Blokkade melden (iedereen met uitvoeringsrecht). Gaat het om de receptinstellingen, dan kan de ploegleider meteen Doorgaan op papier vastleggen, met reden; nainvoeren kan pas als het recept is hersteld. Beheer → Startblokkades telt meldingen en uitwijken per reden, product en stap. Meldingen en uitwijken zijn alleen aan te vullen, nooit te wijzigen. Hulp voor operator en ploegleider bijgewerkt.
+
+- #157 (eerste deel): migratie 0242 — een receptrevisie kan niet meer worden vrijgegeven als geen enkele receptfase per batch aan een processtap is gekoppeld, of als een koppeling geen uitvoeringsniveau (batch of lot) heeft. Zulke recepten blokkeerden pas bij de start op de vloer. De melding in het invoerscherm zegt nu wat er mis is en wie het oplost. Uitweg via papier en telling van blokkades volgen.
+
+- D145: migratie 0241 schrijft de 29 databasefuncties die eerder via tekstvervanging waren aangepast volledig uit, zonder gedragswijziging (definities, rechten en eigenaren aantoonbaar identiek). Nieuw: `db/functions/` met per functie de actuele, leesbare tekst, afgeleid door `tools/function_sources.py`; de documentatiecontrole bewaakt dat die map klopt en dat nieuwe migraties geen functietekst meer vervangen, de database-baseline dat elke functie in de database gelijk is aan haar bestand. `db/schema.sql` bijgewerkt tot en met 0241.
+
+- D137: de nieuwe code van 5 december (orders per product, receptonderdelen) gebruikt Engelse technische namen en CSS-klassen (`order-card`, `content-section`, …). Nieuw: `tools/check_new_identifiers.py` meldt nieuwe Nederlandse technische namen in toegevoegde regels; GitHub draait hem bij PR's in de Node 22-taak.
+
+- W46-02-H (eerste deel): de receptinhoud in Process Engineering is opgedeeld in acht genummerde, inklapbare onderdelen (formule en materialen, procesparameters, uitvoeringskeuzes, middelen en personeel, werkinstructies, specificaties, lotnorm, schaalregels) met bovenaan een overzicht: per onderdeel wat er is en wat ontbreekt (bijvoorbeeld geen lotnorm, verplichte parameter zonder invoerveld), met een knop om er direct heen te gaan en Alles openklappen/inklappen. Procesparameters staan per receptfase in procedurevolgorde met de processtap erbij; doelwaarde, grenzen en invoerveld staan al in de regel. Open onderdelen blijven open na opslaan. Handleiding Process Engineer stap 5 en 9 bijgewerkt. Geen API- of databasewijziging.
+
+- W46-02-E (D143): de productkeuze in de filterbalk is structuurblauw in plaats van geel; voller blauw met witte tekst als er een product gekozen is. Geel blijft voor wacht en knelpunt.
+- Schermtest planning: de fictieve recepten WV-RECEPT en WZ-RECEPT leggen nu, zoals de persoonlijke API, het uitvoeringsniveau van hun receptfase vast (0195); WV-RECEPT kreeg een receptfase in de eerste batchstap. Zonder dat weigerde het invoerscherm terecht de start ("Geen eenduidige batchtoepassing"). Planning lokaal weer volledig groen (144 controles).
+
+- W46-01-A, W46-02-A/B: Planning → Productieorders en werkvrijgave heeft een filterbalk: product (de gele productkeuze, onthouden op deze computer, ook als voorkeur in Nieuwe productieorder), status (open, concept, vrij voor planning, afgesloten of geannuleerd) en zoeken op ordernummer, externe referentie, lot, batch of batchnummer. Lots en batches per order zijn ingeklapt; ze gaan vanzelf open bij een zoekresultaat erin, een gekozen batch of als er maar één order te zien is. Filteren verbergt alleen kaarten: gekozen batches blijven gekozen en de teller toont hoeveel. Schermteksten noemen niet meer vast "4 batches" waar het recept de lotnorm bepaalt (lotpaspoort, route, Beheer → Stappen en velden, lotstap, hulp); de capaciteit zegt nu eerlijk dat ze met 4 batches per lot schat. De routetekst zegt dat batches met een Control Recipe hun eigen recept volgen. Schermtest planning uitgebreid met tien W46-01-A-controles.
+
+- #32: 0239 T1 groen; concept 0240 projecteert per expliciete massaregel de exacte batch-, revisie-, poging- en meetwaarde-identiteiten vóór lotvorming, zonder runtimegrant.
+
+- #32: onafhankelijke bundel 0238 groen; concept 0239 berekent vaste en aantalgebonden lotgrenzen uit bevroren parameteridentiteit, zonder massa-fallback of runtimegrant.
+
+- #32: officiële 90-daagse dataset en schema 0238 gegenereerd, preflight groen; onafhankelijke bundelvalidatie nog open.
+
+- #32: gerichte T1-controles 0236–0238 groen; één officiële schema-/datasetgeneratie voor deze bundel aangevraagd, nog geen baseline- of acceptatiebewijs.
+
+- #32 (concept) bewaakt nieuwe lotparameterbewijzen bij opslag en leest bronparameters uitsluitend via de exacte bevroren lotpoging en registratie (0238); geen runtimegrant of meetwriter.
+
+- #32 (concept) bevriest exacte parameter-, veldbinding- en grenswaarde-identiteiten per lottoepassing in de interne lotcontractkandidaat (0237); geen meetwriter of runtimegrant.
+
+- #32 (concept) hercontroleert de definitieve geactiveerde lotcontractinhoud vóór atomaire vorming en blokkeert gelijktijdige globale veld-/materiaalmutaties (0236); de nieuwe ingang blijft afgeschermd.
+
+- #32 (concept) legt de lotactivering duurzaam vast per work request en voegt een afzonderlijke afgeschermde vormingsingang toe. Generieke registratie en invoer kunnen het bevroren uitvoeringscontract niet omzeilen (D142, 0233–0235).
+
+- #32 (concept) vormt een lot met een expliciet bevroren contract in één afgeschermde transactie en koppelt de eerste registratie aan de exacte lottoepassing. De bestaande vormingsingang weigert expliciet geconfigureerde contracten en contractreplay via die ingang (0231–0232).
+
+- #32 (concept): append-only lotpogingbewijs per exacte lottoepassing en stapregistratie, interne vormingscapture en conservatieve poginghistorie (0230); bestaande operationele route en indexen ongewijzigd.
+
+- #32 (concept): stabiele lottoepassingsidentiteiten en onveranderlijke procedureprojectie uit de exacte lotbaseline (0229), afgeschermde idempotente capture zonder runtimewriter of historische terugvulling.
+
+- #32 (concept): afgeschermd append-only opslagfundament voor een lotcontract met exacte vrijgave, beoordelingsronde, overgang, deelnemers en vormingsregistratie (0228). Geen automatische historische reconstructie of runtime-write.
+
+- #32 (concept): interne kandidaatprojectie voor het bevroren lotcontract met exacte bron- en toepassingsidentiteiten onder 0225-sloten (0227); geen operationele vrijgave of opslag.
+
+- #32 (concept) toetst bij een persoonlijk bevestigde D141-kandidaat de volledige bevroren batchinhoud tegen de eigen werkvrijgavebaseline en meldt afwijkend of ontbrekend uitvoeringsbewijs (0226). De planningstests gebruiken expliciete fixturedata en de fabrieksdag voor de vandaag-lijst.
+
+- #32 (concept) bundelt de bestaande lotprocedureprojecties en controleert de exacte overgangskandidaat en batchbronnen in een interne diagnose (0220).
+
+- #32 (concept): interne gedeeltelijke materiaalvergelijking (0219) controleert exacte materiaalversie, eenheden, bronhoeveelheid en vaste/lineaire batchomrekening zonder lotvormingsvrijgave.
+
+- #32 (concept): interne gedeeltelijke parametervergelijking (0218) controleert veldbinding, bronwaarden, eenheid en vaste/lineaire batchomrekening zonder lotvormingsvrijgave.
+
+- #32 (concept): interne gedeeltelijke lotprocedurevergelijking voor afhankelijkheden, instructies en personeels-/middelenvereisten (0217); geen toestemming tot lotvorming.
+
+- #32 (concept): interne persoonlijke bevestiging van een lotovergang (0215) en expliciete controle van de actuele kandidaat (0216), zonder lotvorming toe te staan of historische receptbronnen te wijzigen.
+
+- #32 (concept): starten vanuit de werkvoorraad gebruikt de getoonde recepttoepassing. Bij een gewijzigd werkpakket vraagt het invoerscherm om de werkvoorraad te vernieuwen. De lotvoorvertoning en lotvorming controleren dezelfde voltooide batches en receptbronnen. Nieuwe lots bewaren de exacte Control Recipe-revisie en receptvrijgave per batch.
+
+- #29 (concept): centrale teststrategie, zeven cumulatieve SQL-ontwikkelgroepen met full als default, bron-/catalogus-/contractinventarisatie, adviserend fail-closed impactregister en herstel van gerichte documentatie-/diagramcontrole op de integratiebranch. Geen automatische nieuwe testvrijstelling of gewijzigde productiefunctionaliteit.
+
+- WP5.2b (#24, concept): interne toepassingsgebonden voortgang, poging- en keuringsbewijs, downstream-herwerkinvalidatie (0207); vrijgavepoort blijft actief. D137: Engelse technische naamgeving, WP7 gepland.
+
+- Audit #21: batchpogingen vereisen READ COMMITTED, batchreplay volgt het opgeslagen verzoekbewijs en werkvrijgave en annulering nemen het batchslot vóór het jobslot. Persoonlijke accountsloten laten bestaande FK-controles door.
+
+- GitHub-issue #21: schema 0203 legt bij expliciete batchstart de recepttoepassing en exacte Control Recipe-stap vast vóór pogingvalidatie. Pogingnummers zijn uniek per batchtoepassing. Codegebaseerde batchstarts en lotregistraties behouden hun afzonderlijke pogingcontracten. Herhaalde toepassingen blijven geblokkeerd voor gebruikers.
+- GitHub-issue #19: B+-classificatie en fysieke domeinindeling aangevuld voor productie-uitvoering. Het databaseoverzicht en de fysieke diagrammen zijn opnieuw gegenereerd uit schema 0202.
 - #151: representatieve MES-testdata (D132, D133). Eén vaste fictieve dataset `tools/pakket/testdata.sql` voor het laptoppakket en de schermtests, gemaakt met `tools/testdata/maak.sh` via de echte API: recepten met MOC, beoordeling en vrijgave (ook een tweede revisie en een afgekeurde ronde), weekorders met work requests en job orders, werkvrijgave en Control Recipe, uitvoering met instructies en meetpatronen, lots uit work requests met keuringen, beoordelingen, afkeur en herbewerkingen, stilstand en overdrachten. Referentieset REF- (product, recept, mengers, order met één lot) en `tools/testdata/vergelijk.ts` voor de Windows-praktijktest. Nieuwe fictieve demo-identiteiten `mes.operator.b` t/m `g` en `mes.supervisor.b`. Het laptoppakket schuift de dataset op tot nu met `naar_nu.sql`; geplande toekomst telt daarbij niet mee. De oude Python-generator vervalt.
 - #154: het menu en scherm Batches plannen in het Portaal Planning heten nu **Weekplanning**; daar ontstaan sinds #147 geen nieuwe batches meer.
 - #152/#153: Bezetting batch en de lotstapkaart "Lots uit een work request" worden in acht schermformaten getest. De API-test draait alleen nog met de beperkte databasegebruiker van de applicatie en stopt met uitleg als die ontbreekt.

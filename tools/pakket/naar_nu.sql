@@ -3,6 +3,14 @@
 -- Het laatste moment is het nieuwste tijdstip; geplande toekomst (gepland begin en eind, gereed op, geldig tot)
 -- telt daarvoor niet mee. Tijdstippen schuiven per tabel in één keer (regels als "einde na begin" blijven kloppen);
 -- datums schuiven evenveel kalenderdagen (behalve het begin van de roostercyclus, een instelling).
+-- G-H3a-B5 R02: tijdstippen in het bevroren lotcontract schuiven mee (alleen strings in ISO-tijdnotatie).
+CREATE FUNCTION pg_temp.naar_nu_json(j jsonb, v interval) RETURNS jsonb LANGUAGE sql STABLE AS $f$
+  SELECT CASE jsonb_typeof(j)
+    WHEN 'object' THEN (SELECT coalesce(jsonb_object_agg(e.k, pg_temp.naar_nu_json(e.w, v)), '{}'::jsonb) FROM jsonb_each(j) e(k, w))
+    WHEN 'array' THEN (SELECT coalesce(jsonb_agg(pg_temp.naar_nu_json(a.w, v) ORDER BY a.o), '[]'::jsonb) FROM jsonb_array_elements(j) WITH ORDINALITY a(w, o))
+    WHEN 'string' THEN CASE WHEN (j #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+      THEN to_jsonb((j #>> '{}')::timestamptz + v) ELSE j END
+    ELSE j END $f$;
 DO $$
 DECLARE r record; t timestamptz; m timestamptz; v interval; d integer;
 BEGIN
@@ -31,6 +39,8 @@ BEGIN
             GROUP BY c.table_name LOOP
     EXECUTE format('UPDATE fabriek.%I SET %s', r.table_name, r.zet) USING d;
   END LOOP;
+  -- Het lotcontract legt tijdstippen van rijen vast; die schuiven mee, zodat de lotgenealogie ze kan vergelijken.
+  UPDATE fabriek.lot_contract_snapshot SET evidence = pg_temp.naar_nu_json(evidence, v);
   -- Alleen niet-ondertekende configuratiemomentopnamen; bewijsinhoud blijft ongemoeid.
   UPDATE fabriek.config_log l SET
     oud = CASE WHEN jsonb_typeof(l.oud)='object' THEN l.oud || coalesce((

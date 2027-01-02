@@ -56,6 +56,13 @@ testdata() {
   $PSQL -f db/schema.sql >/dev/null
   $PSQL -f db/rechten.sql >/dev/null
   { echo "BEGIN; SET LOCAL session_replication_role = replica;"; grep -v '^\\' tools/pakket/testdata.sql; cat tools/pakket/naar_nu.sql; echo "COMMIT;"; } | $PSQL >/dev/null
+  # De vaste dump bevat de demo-identiteiten van het moment van generatie.
+  # Pas uitsluitend in deze exclusieve, opnieuw opgebouwde fictieve testdatabase
+  # hetzelfde actuele MES-bootstrapblok toe als de Windows-starter.
+  { echo "BEGIN; SET LOCAL search_path = fabriek, public; SELECT set_config('fabriek.gebruiker', 'seed', true);";
+    sed -n '/^-- BEGIN MES DEMO IDENTITIES (ook gebruikt door Windows-starter)$/,/^-- END MES DEMO IDENTITIES$/p' db/seed_accounts_demo.sql;
+    echo "COMMIT;";
+  } | $PSQL >/dev/null
   $PSQL -f tests/fixtures/scherm_grants.sql >/dev/null
 }
 draai() { # map, script
@@ -98,13 +105,25 @@ draai invoer flow.mjs
 
 # Portalen op maanden testdata. Deze tests veranderen de gegevens; in deze volgorde passen ze bij elkaar.
 testdata
-for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties; do
+for t in formaten keyboard portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties lotvorming materialen clarity direct-lot step-level hold-race; do
   draai portaal "$t.mjs"
 done
 # Beheer gebruikt de voorgaande fictieve dataset; planning en sjabloon initialiseren zelf.
 draai portaal beheer.mjs
 draai portaal planning.mjs
 draai portaal sjabloon.mjs
+
+# Lotgeschiedenis op ongewijzigde testdata: elk lot, met tegenspraken die binnen de proef worden teruggedraaid.
+testdata
+echo "== tests/h3a/dataset.py"
+if python3 tests/h3a/dataset.py "$DATABASE_URL" > /tmp/schermtest-dataset.log 2>&1; then
+  tail -1 /tmp/schermtest-dataset.log
+else
+  grep FAIL /tmp/schermtest-dataset.log || tail -20 /tmp/schermtest-dataset.log
+  FOUT=$((FOUT + 1))
+fi
+export TEST_OWNER_DATABASE_URL="$DATABASE_URL"
+draai portaal genealogy_dataset.mjs
 
 # Process Engineering gebruikt een eigen schone fictieve dataset.
 leeg

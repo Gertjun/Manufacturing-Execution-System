@@ -77,7 +77,7 @@ Aanvullende berekende contrastwaarden (sRGB): interactief oranje #B45309 op wit 
 139.2a: hovertekst #93410B op #FDEBD9 = 6,02:1. Basis- en hovercontrast afzonderlijk toetsen. Gedeelde knopkleuren; maatvoering blijft werkcontextafhankelijk. Eerste basisimplementatie, nog geen volledige schermharmonisatie.
 
 ### Grafiekpalet C (D114, goedgekeurd)
-Vullingen: groen #70AC8C, tolerantie #D49A45, grens #C76565, reeks #6588B2. Contouren, punten, grenslijnen en statuslabels behouden krachtige contrastkleuren; arcering en legenda behouden. Zachte zones #F1F8F4, #FCF1DF, #FBECEC voor regelkaarten en trendgrafieken; statistische sigma-zones zijn geen productspecificatie of tolerantie. Trendzones uitsluitend bij geneste, bekende historische grenzen en tolerantie, niet bij gemengde producten. Geen wijziging van berekening of signalering. Vullingen zijn niet zelfstandig contrastdragend: contouren en tekst dragen betekenis. Centraal finetunen via tokens, zonder roadmapblokkade; daadwerkelijke scherm- en contrastverificatie in 139.3i.
+Vullingen: groen #70AC8C, tolerantie #D49A45, grens #C76565, reeks #6588B2. Contouren, punten, grenslijnen en statuslabels behouden krachtige contrastkleuren; arcering en legenda behouden. De gekleurde zones van de regelkaart zijn vervallen (D203): het vlak tussen de regelgrenzen is grijs (`--vlak-2`). Trendzones uitsluitend bij geneste, bekende historische grenzen en tolerantie, niet bij gemengde producten. Geen wijziging van berekening of signalering. Vullingen zijn niet zelfstandig contrastdragend: contouren en tekst dragen betekenis. Centraal finetunen via tokens, zonder roadmapblokkade; daadwerkelijke scherm- en contrastverificatie in 139.3i.
 
 ### Grote schermen (D64, uitbreiding 26 november 2026)
 Acht centrale CSS-viewports in `tests/screen-formats.mjs`: 390×844, 844×390, 820×1180, 1180×820, 1280×800, 1440×900, 1920×1080, 3840×2160. Component- en echte routetests delen de matrix; beperkte displaytest omvat ook Full HD en 4K. D111-praktijkacceptatie omvat fysieke resolutie en Windows-schaling 100/125/150/200%, afzonderlijk van browserzoom. Geen kunstmatige maximale schermbreedte zonder onderbouwing: tabellen benutten ruimte, formulieren en tekst houden leesbare maat, grafieken behouden geometrie; daadwerkelijke grote-schermmetingen volgen.
@@ -101,3 +101,25 @@ Acht centrale CSS-viewports in `tests/screen-formats.mjs`: 390×844, 844×390, 8
 139.4c publicatie: technische Markdown toont SVG’s uit `docs/diagrams/rendered/` met uitklapbare Mermaid-bronnen. Grote fysieke diagrammen openen op volledig formaat. De domeinweergaven tonen samen alle foreign keys. Na een schemawijziging eerst `tools/schema_plaatje.py` uitvoeren. Daarna werkt `python3 tools/render_diagrams.py` de SVG’s bij. De workflow Diagramcontrole vergelijkt bij technische acceptatie de gepubliceerde SVG’s byte voor byte met de hergeneratie en controleert Chrome in beide thema’s. Gebruik voor de fysieke en conceptuele ERD dezelfde Graphviz-versie en fonts als documentatie-CI. Voor de eerste publicatie is de SVG-uitvoer van run 422 gebruikt (Graphviz 14.1.2).
 
 Reguliere documentatie-CI controleert broncontracten en SVG-links en signaleert gewijzigde diagrambronnen. Voeg `diagramcontrole` toe aan de PR voor een gerichte review. Bij faseafronding start `acceptatie-test` ook de workflow Diagramcontrole. Controleer of beide workflows groen zijn voor de exacte PR-commit.
+
+## Integrale herstelronde fase 6.1 (D160)
+
+Toepassing van dit bestaande B+-contract op alle routes, rollen en schermtoestanden (niet alleen de gemelde afwijkingen), inclusief afzonderlijke securitybediening. Zie [herstelcontract §4](../project/RECOVERY-6.1.md) voor de voorgestelde concrete component- en verificatiecontracten. Geen nieuwe parallelle ontwerpstandaard. De definitieve statussemantiek blijft tekst/symbool én betekenisvolle kleur; beschikbaar is niet automatisch groen, en bevestigd succes is niet hetzelfde als startbaar werk. Geen acceptatie op basis van conceptvoorbeelden.
+
+## Schermregels na de Windows-eindtest (D203)
+
+Norm voor elk scherm, met de [goedgekeurde voorbeelden](voorbeelden/README.md). Bij tegenspraak met een eerdere regel in dit document gaan deze regels voor.
+
+- **Belangrijkste eerst.** Bovenaan staat wat de gebruiker nu moet doen of weten, daaronder de rest. Technische gegevens zitten achter één uitklapper.
+- **Eén scherm.** Invulschermen, keuzeschermen en overzichten passen op 1920 × 945 zonder scrollen. Lange lijsten en rapporten mogen scrollen; de titel en de knoppen blijven dan in beeld. Letters en knoppen worden daarvoor niet kleiner. Op tablet en telefoon blijft stapelen en scrollen toegestaan.
+- **Breedte gebruiken.** Zet onderdelen naast elkaar in plaats van velden uit te rekken.
+- **Weinig kaders.** Hoogstens één kader om een onderdeel, nooit een kader in een kader. Scheid met witruimte of één dunne lijn.
+- **Vaste balk bovenaan** met Meldingen, Hulp, naam en Afmelden; het menu links bevat alleen onderdelen van het gekozen portaal.
+- **Onder de naam** in de balk staan Wachtwoord wijzigen en de versie, op het invoerscherm ook Alle portalen. Op een smal scherm komen Hulp en Afmelden daarbij. De balk staat in `gedeeld/topbar.ts` en `gedeeld/topbar.css`; de overige bouwstenen in `gedeeld/componenten.css` en `gedeeld/knoppen.css`.
+- **Knoppen.** Een knop doet iets, een link brengt je ergens naartoe. Alle knoppen hebben dezelfde hoogte; onder elkaar ook dezelfde breedte. Een knop verandert niet van maat als hij bezig is. Zelden gebruikte handelingen staan na het openklikken of onder Meer.
+- **Niets verspringt.** De plek voor een uitslag of melding is vooraf vrij. Een melding bedekt geen invoer.
+- **Kleur.** Rood is buiten de grens of een blokkade. Geel of oranje: iemand moet iets doen. Groen is alleen een uitslag. Geen gekleurde rand zonder betekenis.
+- **Regelkaart.** Eén teken per punt: stip of ruit (signaal), rood als de meting buiten de grens ligt. Grijze achtergrond, labels nooit over elkaar.
+- **Tabellen.** Eigen kolommen Ondergrens en Bovengrens, getallen rechts, eenheid in de kop of naam. Lege kolommen verdwijnen. De belangrijkste handeling staat altijd in beeld.
+- **Woorden.** Eerst nummer en product, dan de order. "Door jou" bij eigen werk; op bewijs (lotpaspoort, afdruk) altijd de volledige naam. Een blokkade noemt wat, waarom en wie het kan oplossen.
+

@@ -89,6 +89,7 @@ if (gedaan === null) {
   melding = `Nieuwe database aangemaakt op schemaversie ${alle.at(-1).nummer}`;
 } else {
   const open = alle.filter((m) => !gedaan.has(m.nummer));
+  const from = Math.max(0, ...gedaan);
   if (open.length === 0) {
     console.log(`Database is bijgewerkt (schemaversie ${Math.max(...gedaan)}). Niets te doen.`);
   } else if (inst.backupMap) {
@@ -126,7 +127,7 @@ if (gedaan === null) {
       stop(`Migratie ${m.nummer} (${m.naam}) mislukt en teruggedraaid: ${e.message}\nDe database staat nog op de vorige versie.`);
     }
   }
-  if (open.length) melding = `Migraties ${open.map((m) => m.nummer).join(", ")} uitgevoerd`;
+  if (open.length) melding = `Database bijgewerkt van versie ${from} naar ${open.at(-1).nummer}`;
 }
 
 console.log("Rechten voor de applicatie toepassen …");

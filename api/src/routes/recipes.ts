@@ -13,6 +13,8 @@ const Versie = Type.Object({
   name: Naam, description: Beschrijving, created_at: Type.String(), created_by: Id,
   change_no: Type.Integer({ minimum: 0 }),
   lifecycle_status: Type.Union([Type.Literal("draft"),Type.Literal("in_review"),Type.Literal("approved"),Type.Literal("released"),Type.Literal("superseded"),Type.Literal("withdrawn")]),
+  // W46-02-I (0255): alleen bij een kopie; de bron met de wijzigingsteller op het moment van kopiëren.
+  copied_from: Type.Optional(Type.Object({ code: Code, revision: Type.Integer({ minimum: 1 }), change_no: Type.Integer({ minimum: 0 }) })),
 });
 const Recept = Type.Object({
   id: Id, product_id: Id, code: Code, created_at: Type.String(), created_by: Id,
@@ -45,7 +47,8 @@ const Scaling = Type.Union([Type.Literal("fixed"),Type.Literal("linear")]);
 const Direction = Type.Union([Type.Literal("input"),Type.Literal("output")]);
 const ParameterFields = { procedural_element_id: Id, code: Code, name: Naam, data_type: DataType, unit: NullableUnit, frequency: Nonblank, required: Type.Boolean(), responsible_activity: Nonblank, critical: Type.Boolean(), measurement_unit_id: OptId };
 const ParameterBody = Type.Object({ expected_change_no: Expected, ...ParameterFields }, { additionalProperties: false });
-const ParameterRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ParameterFields });
+const ParameterRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ParameterFields,
+  no_limit_reason: Type.Optional(Type.Union([Type.String(), Type.Null()], { description: "Waarom deze meting bewust geen grens heeft (D185)" })) });
 const ParameterLimitFields = { parameter_id: Id, data_type: NumericType, category: Category, target_value: NullableDecimal, lower_value: NullableDecimal, upper_value: NullableDecimal, scaling: Scaling };
 const ParameterLimitBody = Type.Object({ expected_change_no: Expected, ...ParameterLimitFields }, { additionalProperties: false });
 const ParameterLimitRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ParameterLimitFields });
@@ -95,12 +98,23 @@ const OptText = Type.Union([Type.String(), Type.Null()]);
 const OptSmall = Type.Union([Type.Integer(), Type.Null()]);
 const ExecutionBindings = Type.Object({
   change_no: Type.Integer({ minimum: 0 }),
-  step_bindings: Type.Array(Type.Object({ id: Id, procedural_element_id: Id, element_code: Type.String(), processtap_id: Id, processtap_code: Type.String(), processtap_naam: Type.String() })),
+  step_bindings: Type.Array(Type.Object({ id: Id, procedural_element_id: Id, element_code: Type.String(), processtap_id: Id, processtap_code: Type.String(), processtap_naam: Type.String(),
+    execution_level: Type.Optional(Type.Union([Type.Literal("batch"), Type.Literal("lot"), Type.Null()], { description: "Uitvoering per batch of per lot (D148)" })) })),
   parameter_bindings: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), veld_id: Id, veld_code: Type.String(), veld_naam: Type.String(),
     veld_soort: Type.String(), veld_eenheid: OptText, veld_decimalen: OptSmall, veld_processtap_id: Id })),
-  route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer() })),
-  fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall })),
+  direct_lot: Type.Optional(Type.Boolean()),
+  route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer(),
+    default_level: Type.Optional(Type.String({ description: "Voorstel uit Beheer: batch of lot; de receptfase bepaalt het (D200)" })), forms_lot: Type.Optional(Type.Boolean()) })),
+  fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall,
+    measured_by: Type.Optional(Type.String()), step_lower: Type.Optional(OptText), step_upper: Type.Optional(OptText) })),
+  field_limits: Type.Optional(Type.Array(Type.Object({ procedural_element_id: Id, veld_id: Id,
+    state: Type.Union([Type.Literal("limit"), Type.Literal("stated_none"), Type.Literal("specification"), Type.Literal("missing")]) }),
+    { description: "Per receptfase en meetveld of er een vastgelegde grens is (D185)" })),
 });
+const FieldLimitBody = Type.Object({ expected_change_no: Expected, procedural_element_id: Id, veld_id: Id,
+  choice: Type.Union([Type.Literal("step"), Type.Literal("own"), Type.Literal("none")], { description: "step = stapgrens overnemen, own = eigen grens, none = bewust geen grens" }),
+  lower_value: Type.Optional(NullableDecimal), upper_value: Type.Optional(NullableDecimal), scaling: Type.Optional(Scaling),
+  reason: Type.Optional(Type.String({ maxLength: 500 })) }, { additionalProperties: false });
 // #149 (D125, C7 klasse 1 en 2): vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies; vorm en grenzen toetst de database.
 const OptDecimal = Type.Union([Decimal, Type.Null()]);
 const OptionValues = Type.Object({ target_value: Type.Optional(OptDecimal), tolerance_lower: Type.Optional(OptDecimal), tolerance_upper: Type.Optional(OptDecimal),
@@ -124,6 +138,29 @@ const LotRuleRecord = Type.Object({ id: Id, recipe_version_id: Id, ...LotRuleFie
 const CompatibilityRuleFields = { other_recipe_version_id: Id, reason: Nonblank };
 const CompatibilityRuleBody = Type.Object({ expected_change_no: Expected, ...CompatibilityRuleFields }, { additionalProperties: false });
 const CompatibilityRuleRecord = Type.Object({ id: Id, recipe_version_id: Id, ...CompatibilityRuleFields });
+// D148: vormingsfase en lotgrondslag per receptgrens (D140).
+const LotFormationRecord = Type.Object({ id: Id, recipe_version_id: Id, step_binding_id: Id });
+const LotScaleBasis = Type.Union([Type.Literal("fixed"), Type.Literal("batch_count"), Type.Literal("measured_mass"), Type.Literal("lot_quantity")]);
+const LotScaleRecord = Type.Object({ id: Id, recipe_version_id: Id, parameter_id: Id, category: Type.String(), basis: LotScaleBasis,
+  mass_parameter_id: Type.Union([Id, Type.Null()]), mass_unit_id: Type.Union([Id, Type.Null()]),
+  reference_mass: Type.Union([Type.String(), Type.Null()]), aggregation: Type.Union([Type.String(), Type.Null()]) });
+const LotFormationBody = Type.Object({ expected_change_no: Expected,
+  step_binding_id: Type.Union([Id, Type.Null()], { description: "De lotfase waarin het lot wordt gevormd; null wist de keuze" }) }, { additionalProperties: false });
+const LotScaleBody = Type.Object({ expected_change_no: Expected, parameter_id: Id,
+  category: Type.String({ minLength: 1, maxLength: 60 }),
+  basis: Type.Union([LotScaleBasis, Type.Null()], { description: "fixed = vast, batch_count = per aantal batches, measured_mass = per gemeten massa; null wist de grondslag" }),
+  mass_parameter_id: Type.Optional(Type.Union([Id, Type.Null()])), mass_unit_id: Type.Optional(Type.Union([Id, Type.Null()])),
+  reference_mass: Type.Optional(Type.Union([Type.String({ pattern: "^[0-9]+(\\.[0-9]+)?$" }), Type.Null()])),
+  aggregation: Type.Optional(Type.Union([Type.Literal("sum_participating_batches"), Type.Literal("lot_measurement"), Type.Null()])) }, { additionalProperties: false });
+// D151: lotgrondslag per materiaal in een lotfase, met dezelfde keuzes als een lotgrens.
+const LotMaterialScaleRecord = Type.Object({ id: Id, recipe_version_id: Id, material_requirement_id: Id, basis: LotScaleBasis,
+  mass_parameter_id: Type.Union([Id, Type.Null()]), mass_unit_id: Type.Union([Id, Type.Null()]),
+  reference_mass: Type.Union([Type.String(), Type.Null()]), aggregation: Type.Union([Type.String(), Type.Null()]) });
+const LotMaterialScaleBody = Type.Object({ expected_change_no: Expected, material_requirement_id: Id,
+  basis: Type.Union([LotScaleBasis, Type.Null()], { description: "fixed = vast, batch_count = per aantal batches, measured_mass = per gemeten massa; null wist de grondslag" }),
+  mass_parameter_id: Type.Optional(Type.Union([Id, Type.Null()])), mass_unit_id: Type.Optional(Type.Union([Id, Type.Null()])),
+  reference_mass: Type.Optional(Type.Union([Type.String({ pattern: "^[0-9]+(\\.[0-9]+)?$" }), Type.Null()])),
+  aggregation: Type.Optional(Type.Union([Type.Literal("sum_participating_batches"), Type.Literal("lot_measurement"), Type.Null()])) }, { additionalProperties: false });
 const Requirements = Type.Object({
   change_no: Type.Integer({ minimum: 0 }),
   equipment_requirements: Type.Array(EquipmentRequirementRecord),
@@ -131,6 +168,10 @@ const Requirements = Type.Object({
   instructions: Type.Array(InstructionRecord),
   specification_links: Type.Array(SpecificationLinkRecord),
   lot_rules: Type.Array(LotRuleRecord),
+  direct_lot: Type.Optional(Type.Boolean({ description: "Dit recept maakt rechtstreeks een lot, zonder batches (D199)" })),
+  lot_formation: Type.Optional(Type.Union([LotFormationRecord, Type.Null()])),
+  lot_scales: Type.Optional(Type.Array(LotScaleRecord)),
+  lot_material_scales: Type.Optional(Type.Array(LotMaterialScaleRecord)),
   compatibility_rules: Type.Array(CompatibilityRuleRecord),
 });
 
@@ -188,8 +229,10 @@ const MOCRecord = Type.Object({ id: Id, recipe_version_id: Id, baseline_version_
   created_by: Id, created_at: Type.String() });
 const ImpactFields = { area: ImpactArea, explanation: Nonblank };
 const ImpactRecord = Type.Object({ id: Id, recipe_version_id: Id, request_id: Id, ...ImpactFields });
+// 0256: leesbare namen per ID (personen: gebruikersnaam; revisies: "CODE revisie N").
+const Labels = Type.Record(Type.String({ format: "uuid" }), Type.String());
 const MOCContent = Type.Object({ change_no: Expected, lifecycle_status: Lifecycle,
-  request: Type.Union([MOCRecord,Type.Null()]), impacts: Type.Array(ImpactRecord) });
+  request: Type.Union([MOCRecord,Type.Null()]), impacts: Type.Array(ImpactRecord), labels: Type.Optional(Labels) });
 const MOCBody = Type.Object({ expected_change_no: Expected, baseline_version_id: OptId, ...MOCFields }, { additionalProperties: false });
 const MOCUpdate = Type.Object({ expected_change_no: Expected, ...MOCFields }, { additionalProperties: false });
 const ImpactBody = Type.Object({ expected_change_no: Expected, request_id: Id, ...ImpactFields }, { additionalProperties: false });
@@ -200,7 +243,10 @@ const Comparison = Type.Object({ comparison_text: Type.String({ description: "Ex
 const Inbox = Type.Array(Type.Object({ master_recipe_id: Id, recipe_code: Code, recipe_version_id: Id,
   revision: PositiveCount, lifecycle_status: Lifecycle, round_id: Id, round_no: PositiveCount,
   change_no: Expected, name: Naam, required_reviews: Type.Array(ReviewDomain),
-  approved_domains: Type.Array(ReviewDomain), my_pending_domains: Type.Array(ReviewDomain) }));
+  approved_domains: Type.Array(ReviewDomain), my_pending_domains: Type.Array(ReviewDomain),
+  // 0257: uitkomst van de ronde zelf (bevinding 12/14 Windows-hertest 6.1); optioneel voor oudere schema's.
+  rejected_domains: Type.Optional(Type.Array(ReviewDomain)),
+  newer_round_no: Type.Optional(Type.Union([PositiveCount, Type.Null()])) }));
 const ReleaseRecord = Type.Object({ id: Id, master_recipe_id: Id, recipe_version_id: Id, round_id: Id,
   effective_from: Type.String(), released_at: Type.String(), released_by: Id, reason: Nonblank });
 const WithdrawalRecord = Type.Object({ id: Id, release_id: Id, withdrawn_at: Type.String(), withdrawn_by: Id, reason: Nonblank });
@@ -209,7 +255,7 @@ const Dossier = Type.Object({ round: Type.Object({ id: Id, recipe_version_id: Id
   required_reviews: Type.Array(ReviewDomain), contributors: Type.Array(Id), created_by: Id, created_at: Type.String(), snapshot_text: Type.String() }),
   lifecycle_status: Lifecycle, is_current: Type.Boolean(),
   decisions: Type.Array(Type.Object({ id: Id, round_id: Id, domain: ReviewDomain, decision: ReviewDecision, reason: Nonblank, reviewer_id: Id, decided_at: Type.String() })),
-  release: Type.Union([ReleaseRecord,Type.Null()]), withdrawal: Type.Union([WithdrawalRecord,Type.Null()]) });
+  release: Type.Union([ReleaseRecord,Type.Null()]), withdrawal: Type.Union([WithdrawalRecord,Type.Null()]), labels: Type.Optional(Labels) });
 const ConfirmationPassword = Type.String({ minLength: 1, maxLength: 1024 });
 const SubmitReview = Type.Object({ expected_change_no: Expected, expected_baseline_change_no: Type.Integer({ minimum: 0, maximum: 2147483646, nullable: true }), password: ConfirmationPassword }, { additionalProperties: false });
 const DecideReview = Type.Object({ expected_change_no: Expected, domain: ReviewDomain, decision: ReviewDecision, reason: Nonblank, password: ConfirmationPassword }, { additionalProperties: false });
@@ -219,13 +265,15 @@ const DecideResult = Type.Object({ status: Type.Literal("decided"), decision_id:
 // Called only AFTER persoonlijkeTransactie has committed. Otherwise a
 // failed password attempt would be rolled back with the HTTP error.
 function confirmedReviewResult(result: { status: string }) {
-  if (result.status === "locked") throw new ApiFout(429,"Wachtwoordbevestiging tijdelijk geblokkeerd");
-  if (result.status === "denied") throw new ApiFout(403,"Wachtwoordbevestiging geweigerd");
+  if (result.status === "locked") throw new ApiFout(429,"Te vaak een verkeerd wachtwoord. Wacht een minuut en probeer het opnieuw; er is niets vastgelegd.");
+  if (result.status === "denied") throw new ApiFout(403,"Het wachtwoord klopt niet. Er is niets vastgelegd.");
 }
 
 
 const ReleaseValidation = Type.Object({ recipe_version_id: Id, change_no: Expected, lifecycle_status: Lifecycle,
-  content_valid: Type.Boolean(), blockers: Type.Array(Type.Object({ code: Type.String(), record_id: Id, detail: Type.String() })) });
+  content_valid: Type.Boolean(), blockers: Type.Array(Type.Object({ code: Type.String(), record_id: Id, detail: Type.String(),
+    // 0256: leesbare naam van het onderdeel; null als de blokkade over de hele revisie gaat.
+    subject: Type.Optional(Type.Union([Type.String(),Type.Null()])) })) });
 const ReleaseBody = Type.Object({ round_id: Id, expected_change_no: Expected,
   effective_from: Type.Union([Type.String({ format: "date-time" }),Type.Null()]),
   reason: Nonblank, password: ConfirmationPassword }, { additionalProperties: false });
@@ -287,6 +335,24 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       (await tx.query("SELECT recipe_create_next_version($1,$2,$3,$4) AS id",
         [req.params.id,b.expected_revision,b.name,b.description])).rows[0]);
     return reply.code(201).send(result as { id: string });
+  });
+
+  // W46-02-I: kopie van een revisie als nieuw recept (new_code) of als volgende conceptrevisie van hetzelfde
+  // recept (expected_revision). Besluiten, vrijgave en historie gaan niet mee; de herkomst wordt vastgelegd.
+  app.post("/versions/:id/copy", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: Type.Union([
+      Type.Object({ expected_change_no: Expected, new_code: Code, name: Naam, description: Beschrijving },
+        { additionalProperties: false }),
+      Type.Object({ expected_change_no: Expected, expected_revision: Type.Integer({ minimum: 1, maximum: 2147483646 }),
+        name: Naam, description: Beschrijving }, { additionalProperties: false }),
+    ]), response: { 201: Type.Object({ recipe_id: Id, id: Id, change_no: Type.Integer({ minimum: 1 }) }) } },
+  }, async (req, reply) => {
+    const b = req.body as { expected_change_no: number; new_code?: string; expected_revision?: number; name: string; description: string };
+    const result = await persoonlijkeTransactie(app.db, req, async tx =>
+      (await tx.query("SELECT recipe_duplicate($1,$2,$3,$4,$5,$6) AS data",
+        [req.params.id, b.expected_change_no, b.new_code ?? null, b.expected_revision ?? null, b.name, b.description])).rows[0].data);
+    return reply.code(201).send(result as { recipe_id: string; id: string; change_no: number });
   });
 
   app.patch("/versions/:id", {
@@ -616,6 +682,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     return reply.code(201).send(result);
   });
 
+  // D200: het recept bepaalt per receptfase of de stap per batch of per lot loopt.
+  app.put("/versions/:id/execution-bindings/steps/:recordId/level", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      body: Type.Object({ expected_change_no: Expected, execution_level: Type.Union([Type.Literal("batch"), Type.Literal("lot")]) }, { additionalProperties: false }),
+      response: { 200: ChangedId }, description: "Per batch of per lot uitvoeren. Grondslagen die bij het andere niveau horen vervallen." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_step_level($1,$2,$3,$4) AS data",[req.params.id,req.body.expected_change_no,req.params.recordId,req.body.execution_level])).rows[0].data));
+
   app.delete("/versions/:id/execution-bindings/steps/:recordId", {
     preHandler: personalSession,
     schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
@@ -639,6 +714,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_delete_parameter_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.put("/versions/:id/field-limits", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: FieldLimitBody, response: { 200: ChangedId },
+      description: "Legt bij een meetveld in een receptfase bewust een grens vast, of waarom er geen grens is (D185)." },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_set_field_limit($1,$2,$3,$4,$5,$6::numeric,$7::numeric,$8,$9) AS data",[req.params.id,b.expected_change_no,b.procedural_element_id,b.veld_id,
+        b.choice,b.lower_value??null,b.upper_value??null,b.scaling??null,b.reason??null])).rows[0].data);
+  });
 
   app.get("/versions/:id/execution-options", {
     preHandler: personalSession,
@@ -728,6 +814,45 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_delete_lot_rule($1,$2,$3) AS change_no",
       [req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.put("/versions/:id/requirements/production-mode", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }),
+      body: Type.Object({ expected_change_no: Expected, direct_lot: Type.Boolean() }, { additionalProperties: false }), response: { 200: Change },
+      description: "Met batches, of rechtstreeks een lot zonder batches (D199). Wisselen past de koppelingen aan en wist grondslagen die niet meer passen." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_direct_lot($1,$2,$3) AS data",[req.params.id,req.body.expected_change_no,req.body.direct_lot])).rows[0].data));
+
+  app.put("/versions/:id/requirements/lot-formation", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: LotFormationBody, response: { 200: Change },
+      description: "Wijs de lotfase aan waarin het lot wordt gevormd (D148)." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_lot_formation($1,$2,$3) AS data",[req.params.id,req.body.expected_change_no,req.body.step_binding_id])).rows[0].data));
+
+  app.put("/versions/:id/requirements/lot-scales", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: LotScaleBody, response: { 200: Change },
+      description: "Grondslag van één lotgrens: vast, per aantal batches of per gemeten massa (D140, D148)." },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_set_lot_parameter_scale($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9) AS data",
+        [req.params.id,b.expected_change_no,b.parameter_id,b.category,b.basis,b.mass_parameter_id ?? null,b.mass_unit_id ?? null,
+          b.reference_mass ?? null,b.aggregation === "lot_measurement" ? "single_lot_attempt" : b.aggregation ?? null])).rows[0].data);
+  });
+
+  app.put("/versions/:id/requirements/lot-material-scales", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: LotMaterialScaleBody, response: { 200: Change },
+      description: "Grondslag van één materiaal in een lotfase: vast, per aantal batches of per gemeten massa (D151)." },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_set_lot_material_scale($1,$2,$3,$4,$5,$6,$7::numeric,$8) AS data",
+        [req.params.id,b.expected_change_no,b.material_requirement_id,b.basis,b.mass_parameter_id ?? null,b.mass_unit_id ?? null,
+          b.reference_mass ?? null,b.aggregation === "lot_measurement" ? "single_lot_attempt" : b.aggregation ?? null])).rows[0].data);
+  });
 
   app.post("/versions/:id/requirements/compatibility-rules", {
     preHandler: personalSession,
@@ -902,6 +1027,24 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_save_scaling_expression($1,$2,$3,$4::jsonb) AS data",
       [req.params.id,req.body.expected_change_no,req.params.ruleId,JSON.stringify(req.body.tokens)])).rows[0].data));
+
+  // W46-02-H (0244): proefberekening met de rekenregels van de werkvrijgave; alleen lezen.
+  app.post("/versions/:id/scaling/rules/:ruleId/trial", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, ruleId: Id }),
+      body: Type.Object({ planned_quantity: Type.String({ pattern: "^[0-9]{1,12}([.][0-9]{1,6})?$", description: "Geplande hoeveelheid in de eenheid van de referentieformule" }) }, { additionalProperties: false }),
+      response: { 200: Type.Object({
+        status: Type.Union([Type.Literal("ok"), Type.Literal("not_executable")]),
+        message: Type.Optional(Type.String()), rule_code: Type.Optional(Type.String()),
+        planned: Type.Optional(Type.String()), reference: Type.Optional(Type.String()), reference_unit: Type.Optional(Type.String()),
+        results: Type.Optional(Type.Array(Type.Object({
+          target_code: Type.String(), target_kind: Type.String(), value: Type.String(), unrounded: Type.String(), output_unit: Type.String(),
+          inputs: Type.Array(Type.Object({ code: Type.String(), unit: Type.Union([Type.String(), Type.Null()]), source_value: Type.Union([Type.String(), Type.Null()]), si_value: Type.String() }, { additionalProperties: true })),
+        }, { additionalProperties: true }))),
+      }) } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_scaling_trial($1,$2,$3::numeric) AS data",
+      [req.params.id,req.params.ruleId,req.body.planned_quantity])).rows[0].data));
 
   app.delete("/versions/:id/scaling/rules/:ruleId/expression", {
     preHandler: personalSession,

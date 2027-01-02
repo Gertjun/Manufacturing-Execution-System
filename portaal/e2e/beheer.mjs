@@ -43,6 +43,8 @@ const page = await context.newPage();
 page.on("pageerror", (e) => { console.log("  PAGINAFOUT", e.message); fouten++; });
 const shot = (naam, fullPage = true) => (naam === "fout" || process.env.MES_SCREENSHOTS === "review") ? page.screenshot({ path: `${SHOTS}/${naam}.png`, fullPage }) : Promise.resolve();
 const dialoog = () => page.getByRole("dialog");
+/** D209: minder gebruikte handelingen staan onder Meer. */
+const more = async (row, name) => { await row.locator(".more-menu > summary").click(); await row.getByRole("button", { name, exact: true }).click(); };
 const inloggen = async naam => {
   if (page.url().startsWith(BASIS)) {
     await page.getByRole("button",{name:"Afmelden",exact:true}).click();
@@ -71,7 +73,7 @@ try {
   check("Process Engineer komt in het configuratieportaal", page.url().includes("#/beheer"));
 
   await page.locator(".stappenlijst a", { hasText: "PS3" }).click();
-  await page.getByRole("heading", { name: "PS3 Process Step 3" }).waitFor();
+  await page.getByRole("heading", { name: "PS3 Processtap 3" }).waitFor();
   await page.getByRole("button", { name: "Naam wijzigen" }).click();
   await dialoog().getByLabel("Naam").fill("Mengen");
   await dialoog().getByRole("button", { name: "Opslaan" }).click();
@@ -113,13 +115,13 @@ try {
   check("Wie meet: Kwaliteit opgeslagen (#64)", door === "kwaliteit");
 
   // Uitzetten is terug te draaien: geen vraag vooraf, wel "Ongedaan maken" in de melding (#44, D50).
-  await page.locator("tr", { hasText: "S3.4" }).getByRole("button", { name: "Uitzetten" }).click();
+  await more(page.locator("tr", { hasText: "S3.4" }), "Uitzetten");
   await page.locator("tr", { hasText: "S3.4" }).getByRole("button", { name: "Weer aanzetten" }).waitFor();
   check("Uitzetten zonder vraag vooraf", (await dialoog().count()) === 0);
   await page.locator("#melding").getByRole("button", { name: "Ongedaan maken" }).click();
-  await page.locator("tr", { hasText: "S3.4" }).getByRole("button", { name: "Uitzetten" }).waitFor();
+  await page.locator("tr", { hasText: "S3.4" }).locator(".more-menu").waitFor();
   check("Ongedaan maken zet S3.4 weer aan", !(await page.locator("tr", { hasText: "S3.4" }).innerText()).includes("(uit)"));
-  await page.locator("tr", { hasText: "S3.4" }).getByRole("button", { name: "Uitzetten" }).click();
+  await more(page.locator("tr", { hasText: "S3.4" }), "Uitzetten");
   await page.locator("tr", { hasText: "S3.4" }).getByRole("button", { name: "Weer aanzetten" }).waitFor();
   await shot("01-stappen-en-velden");
   check("S3.4 staat uit", (await page.locator("tr", { hasText: "S3.4" }).innerText()).includes("(uit)"));
@@ -180,7 +182,7 @@ try {
   const system=await token();
   check("System Administrator heeft geen personeels- of engineeringmenu",await page.getByRole("link",{name:"Personeel",exact:true}).count()===0 && await page.getByRole("link",{name:"Stappen en velden",exact:true}).count()===0);
   check("Eigen account heeft geen uitzetknop",await page.locator("tr",{hasText:"mes.system"}).getByRole("button",{name:"Uitzetten"}).count()===0);
-  check("Historisch gedeeld account is als geblokkeerd gemarkeerd",await page.locator("tr",{hasText:"Historisch gedeeld (login geblokkeerd)"}).count()>=1);
+  check("Historisch gedeeld account is als geblokkeerd gemarkeerd",await page.locator("tr",{hasText:"Nee, oud gedeeld account"}).count()>=1);
   await page.getByRole("button",{name:"Account aanmaken"}).click();
   await dialoog().getByLabel("Gebruikersnaam").fill("Kwaliteit 2");
   await dialoog().getByLabel("Tijdelijk wachtwoord").fill("geheim-123");
@@ -196,7 +198,7 @@ try {
   check("Technisch beheer mag geen meetveld wijzigen",(await verzoek("PATCH","/beheer/velden/S3.1",system,{tolerantie:9})).status===403);
   await page.locator("tr",{hasText:"kwaliteit2"}).getByRole("button",{name:"Uitzetten"}).click();
   await dialoog().getByRole("button",{name:"Uitzetten"}).click();
-  await page.locator("tr",{hasText:"kwaliteit2"}).getByRole("button",{name:"Activeren"}).waitFor();
+  await page.locator("tr",{hasText:"kwaliteit2"}).getByRole("button",{name:"Weer aanzetten"}).waitFor();
   check("Account uitgezet",(await q("SELECT actief FROM fabriek.gebruiker WHERE id=$1",[account.id]))[0].actief===false);
   await shot("02-accounts");
   await inloggen("mes.manager");
@@ -228,9 +230,9 @@ try {
   const [ploeg]=await q("SELECT p.code FROM fabriek.operator o JOIN fabriek.rooster_ploeg p ON p.id=o.ploeg_id WHERE o.id=$1",[persoon.id]);
   check("Ploeg gewijzigd",ploeg.code==="D2");
   check("Geen koppeling via personeels-API", (await verzoek("PATCH","/beheer/operators/"+persoon.id,manager,{gebruiker_id:account.id})).status===400);
-  await page.locator("tr",{hasText:"Operator I"}).getByRole("button",{name:"Uitzetten"}).click();
+  await more(page.locator("tr",{hasText:"Operator I"}),"Uitzetten");
   await dialoog().getByRole("button",{name:"Uitzetten"}).click();
-  await page.locator("tr",{hasText:"Operator I"}).getByRole("button",{name:"Activeren"}).waitFor();
+  await page.locator("tr",{hasText:"Operator I"}).getByRole("cell",{name:"Nee",exact:true}).waitFor();
   check("Personeelsidentiteit uitgezet zonder accountwijziging",(await q("SELECT actief FROM fabriek.operator WHERE id=$1",[persoon.id]))[0].actief===false);
   await shot("02-personeel");
   await inloggen("mes.system");
@@ -259,10 +261,26 @@ try {
   await logTabel.locator("tbody tr").first().waitFor();
   const log = await logTabel.innerText();
   await shot("04-logboek");
-  check("Logboek: naamwijziging stap", log.includes("naam: Process Step 3 naar Mengen"), log.slice(0,1200));
+  check("Logboek: naamwijziging stap", log.includes("naam: Processtap 3 naar Mengen"), log.slice(0,1200));
   check("Logboek: tolerantie 5 naar 8", log.includes("tolerantie: 5 naar 8"), log.slice(0,1200));
   check("Logboek: pc-koppeling", log.includes("PC-01: PS3") && log.includes("Stap toegevoegd aan de pc"), log.slice(0,1200));
   check("Logboek toont geen wachtwoord-hash", !log.includes("$2a$") && !log.includes("hash"));
+
+  console.log("\nStartblokkades (#157)");
+  // Fictieve melding met uitwijk naar papier, rechtstreeks als eigenaar (alleen voor de weergave).
+  await q(`WITH r AS (INSERT INTO fabriek.start_block_report(batch_id,processtap_id,reason_code,configuration_block,detail,reported_by)
+             SELECT (SELECT id FROM fabriek.batch WHERE product_id IS NOT NULL ORDER BY batchnummer LIMIT 1),
+                    (SELECT id FROM fabriek.processtap WHERE code='PS3'),'application_ambiguous',true,'Fictief',
+                    (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='beheerder1') RETURNING id)
+           INSERT INTO fabriek.paper_fallback(report_id,reason,decided_by)
+           SELECT r.id,'Fictief',(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='beheerder1') FROM r`);
+  await page.getByRole("link", { name: "Startblokkades" }).click();
+  await page.getByRole("heading", { name: "Startblokkades", exact: true }).waitFor();
+  const blockTable = page.locator("table").first();
+  await blockTable.locator("tbody tr").first().waitFor();
+  const blockText = await blockTable.innerText();
+  check("Startblokkades: melding met reden, stap en uitwijk geteld",
+    blockText.includes("niet duidelijk wat er in deze stap") && blockText.includes("PS3") && /\bJa\b/.test(blockText), blockText.slice(0, 600));
 
   console.log("\nServer");
   await q("DELETE FROM fabriek.onderhoud_log");
@@ -270,15 +288,24 @@ try {
   await page.getByRole("heading", { name: "Server", exact: true }).waitFor();
   await page.locator(".tegels").waitFor();
   check("Server: waarschuwing zonder back-up", await page.getByText("Er is nog nooit een back-up gemaakt.").isVisible());
+  // Bevinding 109: in serverbedrijf zonder hersteltest geen groene status en tegel "Nooit".
+  const restoreTile = () => page.locator(".tegel", { hasText: /hersteltest/ }).innerText();
+  check("Server: zonder hersteltest tegel Nooit en geen In orde", /Nooit/.test(await restoreTile()) && (await page.locator(".serverstatus-ok").count()) === 0, await restoreTile());
   await q(`INSERT INTO fabriek.onderhoud_log (soort, gestart_op, klaar_op, gelukt, bestand, grootte_bytes, melding) VALUES
     ('migratie', now() - interval '2 days', now() - interval '2 days', true, null, null, 'Nieuwe database aangemaakt op schemaversie 2'),
     ('hersteltest', now() - interval '6 days', now() - interval '6 days', true, 'batchgui_2026-11-12_0300_v0.6.0.dump', 1310000, '543 batches, 135 lots, 18093 waarden teruggezet'),
     ('backup', now() - interval '62 minutes', now() - interval '61 minutes', true, 'batchgui_2026-11-18_2000_v0.6.0.dump', 1312000, null),
-    ('backup', now() - interval '2 minutes', now() - interval '1 minutes', true, 'batchgui_2026-11-18_2100_v0.6.0.dump', 1313000, '1 oude back-up(s) opgeruimd')`);
+    ('backup', now() - interval '2 minutes', now() - interval '1 minutes', true, 'batchgui_2026-11-18_2100_v0.6.0.dump', 1313000, '1 oude back-up(s) opgeruimd'),
+    ('backup', now() - interval '26 hours', now() - interval '26 hours', true, 'backup_2026-11-17_073000_v0.64.0_fictieve_extra_lange_mapnaam_voor_tabelproef', 987654321,
+     'Fictieve lange toelichting voor bevinding 111: deze tekst moet volledig leesbaar blijven, mag over meerdere regels lopen en wordt nergens afgekapt in het onderhoudslogboek.')`);
+  const serverResponse = page.waitForResponse(r => new URL(r.url()).pathname === "/beheer/server" && r.ok());
   await page.reload();
+  const serverApi = await (await serverResponse).json();
+  check("Server: API meldt de werkelijke onderhoudsvorm (server)", serverApi.maintenance_regime === "server", String(serverApi.maintenance_regime));
   await page.locator(".serverstatus-ok").waitFor();
   await page.waitForTimeout(300);
   await shot("06-server");
+  await page.locator("summary", { hasText: "Technische gegevens" }).click();
   const srv = await page.locator("main, body").first().innerText();
   check("Server: in orde na recente back-up en hersteltest", srv.includes("In orde") && srv.includes("1 min geleden"));
   // Vergelijk de UI met de nieuwste aanwezige migratie én de applicatieversie.
@@ -290,6 +317,63 @@ try {
     Number.isFinite(schemaVersie) && schemaPatroon.test(srv) && srv.includes(appVersie),
     `verwacht ${appVersie}, schema ${schemaVersie}`);
   check("Server: onderhoudstabel met hersteltest", srv.includes("Hersteltest") && srv.includes("543 batches"));
+
+  // Bevinding 111: onderhoudslogboek. Datum op één regel en sorteren op tijdstip, grootte op bytes, lange tekst volledig.
+  const maintenanceLog = page.locator(".maintenance-log");
+  const logLayout = await maintenanceLog.evaluate(el => {
+    const th = el.querySelector("thead th"), kader = el.querySelector(".tabel-kader");
+    const note = Array.from(el.querySelectorAll(".maintenance-note")).find(n => n.textContent.includes("bevinding 111"));
+    const date = el.querySelector(".maintenance-date");
+    return { sticky: getComputedStyle(th).position, overflow: getComputedStyle(kader).overflowY, noteFull: !!note && note.scrollWidth <= note.clientWidth + 1 && note.textContent.endsWith("onderhoudslogboek."),
+      dateOneLine: !!date && date.getClientRects().length === 1, sizeRight: getComputedStyle(el.querySelector("td .getal").closest("td")).textAlign };
+  });
+  check("Onderhoudslogboek: vaste kop in eigen scrollvak, datum op één regel, grootte rechts, lange toelichting volledig",
+    logLayout.sticky === "sticky" && logLayout.overflow === "auto" && logLayout.dateOneLine && logLayout.noteFull && logLayout.sizeRight === "right", JSON.stringify(logLayout));
+  const sortedBy = async (kopNaam, column) => {
+    await maintenanceLog.locator("thead th button.sorteer", { hasText: kopNaam }).click();
+    return maintenanceLog.locator("tbody tr").evaluateAll((rows, c) => rows.map(r => r.cells[c].querySelector("[data-sort]")?.dataset.sort ?? ""), column);
+  };
+  const bySize = (await sortedBy("Grootte", 4)).filter(Boolean).map(Number);
+  check("Onderhoudslogboek: sorteren op Grootte volgt de bytes", bySize.length >= 4 && bySize.every((x, i) => i === 0 || bySize[i - 1] <= x), bySize.join(","));
+  const byDate = (await sortedBy("Wanneer", 0)).map(Number);
+  check("Onderhoudslogboek: sorteren op Wanneer volgt het tijdstip", byDate.length >= 5 && byDate.every((x, i) => i === 0 || byDate[i - 1] <= x), byDate.join(","));
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("Onderhoudslogboek: telefoon houdt kaartjes zonder vaste kop", await maintenanceLog.evaluate(el => getComputedStyle(el.querySelector("thead")).position === "absolute" && getComputedStyle(el.querySelector(".tabel-kader")).overflowY !== "auto"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Punt 61 (D209): een opgeruimde back-up staat niet meer in de lijst.
+  await q("UPDATE fabriek.onderhoud_log SET removed_at = now() WHERE bestand = 'batchgui_2026-11-18_2000_v0.6.0.dump'");
+  await page.reload(); await page.locator(".maintenance-log tbody tr").first().waitFor();
+  const logText = await maintenanceLog.innerText();
+  check("Onderhoudslogboek: opgeruimde back-up weg, de andere blijven", !logText.includes("18_2000") && logText.includes("18_2100"), logText.slice(0, 400));
+  // Punt 2 (D209): elk testaccount met wachtwoord demo wordt genoemd, ook de extra operators.
+  await page.locator("summary", { hasText: /^Testaccounts/ }).click();
+  const demoText = await page.locator(".testaccounts").innerText();
+  const demoCount = (await q("SELECT count(*)::int AS n FROM fabriek.gebruiker WHERE actief AND NOT gedeeld AND gebruikersnaam LIKE 'mes.%'"))[0].n;
+  check("Server noemt alle testaccounts", demoText.split(",").length === demoCount, `${demoText.split(",").length} van ${demoCount}`);
+
+  // Bevinding 109: laptop (geen automatische hersteltest) en een oudere server zonder het nieuwe veld (D18).
+  const withServerVariant = async (change) => {
+    await page.route("**/beheer/server", async route => {
+      const body = await (await route.fetch()).json();
+      change(body);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    const shown = page.waitForResponse(r => new URL(r.url()).pathname === "/beheer/server");
+    await page.reload();
+    await shown;
+    await page.locator(".server-tegels").waitFor();
+    const text = await page.locator("main").innerText();
+    await page.unroute("**/beheer/server");
+    return text;
+  };
+  const laptopText = await withServerVariant(b => { b.maintenance_regime = "laptop"; b.laatsteHersteltest = null; b.waarschuwingen = []; });
+  check("Laptop: hersteltest Niet gepland, geen groene herstelclaim",
+    /Niet gepland/.test(laptopText) && !/In orde/.test(laptopText) && /niet vanzelf getest/.test(laptopText) && !/hersteltests lopen volgens schema/.test(laptopText), laptopText.slice(0, 400));
+  const legacyText = await withServerVariant(b => { delete b.maintenance_regime; b.laatsteHersteltest = null; b.waarschuwingen = []; });
+  check("Oudere server zonder onderhoudsvorm: Onbekend, geen aanname", /Onbekend/.test(legacyText) && !/In orde/.test(legacyText), legacyText.slice(0, 400));
+  await page.reload();
+  await page.locator(".serverstatus-ok").waitFor();
 
   console.log("\nDoorwerking op het invoerscherm");
   const invoer = await context.newPage();

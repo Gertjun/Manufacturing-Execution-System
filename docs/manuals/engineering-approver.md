@@ -1,6 +1,6 @@
 # Handleiding Engineering Approver
 
-DOC6 · concept op schema 0186 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
+DOC6 · concept, bijgewerkt op schema 0301 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
 
 ## Doel en toepassingsgebied
 
@@ -18,16 +18,16 @@ Production (bijvoorbeeld de Manufacturing Manager) en Quality (Quality Approver)
 
 ## Voorbereiding
 
-Open Process Engineering → **Receptbeoordelingen**, kies het product en de ronde. Lees het MOC-dossier (reden en impact) en de vergelijking met de vorige revisie. De beoordeling geldt voor precies de momentopname die is ingediend.
+Open Process Engineering → **Receptbeoordelingen**, en open het recept waarbij "Jij beoordeelt" of "Jij kunt vrijgeven" staat. Lees bij Inhoud van het recept de reden en gevolgen en de onderdelen die je beoordeelt. De beoordeling geldt voor precies de momentopname die is ingediend.
 
 ## Stappen
 
 | Stap | Wat je doet | Klaar als |
 |---|---|---|
-| 1 | Open de ronde onder "Ter beoordeling". Bekijk momentopname, vergelijking en eerdere besluiten. | Je weet wat er verandert en waarom. |
-| 2 | Kies het domein Engineering, besluit **goedkeuren** of **afkeuren**, geef een reden en bevestig met je wachtwoord ("Beoordeling bevestigen"). Afkeuren zet de revisie terug naar concept; een oude ronde is daarna niet meer te gebruiken. | Je besluit staat bij de ronde met je naam. |
-| 3 | Als alle domeinen hebben goedgekeurd: **Formele vrijgave en intrekking** → ingangsmoment kiezen ("Direct bij servervrijgave" of later), reden, wachtwoord → **Formele vrijgave bevestigen**. | Melding "Formele vrijgave geregistreerd"; de revisie is vrijgegeven. |
-| 4 | Intrekken (zo nodig): reden en wachtwoord. Een ingetrokken toekomstige vervanging valt niet vanzelf terug op een andere revisie; de planner kan dan geen nieuwe batches op die revisie plannen. | De intrekking staat bij de ronde. |
+| 1 | Open de ronde uit de lijst. Bekijk de inhoud en in de tabel Beoordelingen wat anderen al besloten. | Je weet wat er verandert en waarom. |
+| 2 | Kies onder **Jouw besluit** goedkeuren of afwijzen, geef een reden en bevestig met je wachtwoord (**Besluit vastleggen**). Afwijzen zet de revisie terug naar concept; een oude ronde is daarna niet meer te gebruiken. | Je besluit staat bij de ronde met je naam. |
+| 3 | Als alle domeinen hebben goedgekeurd: onder **Recept vrijgeven** kiezen vanaf wanneer (meteen of op een later moment), reden en wachtwoord. Is het recept nog niet compleet, dan staat er wat er ontbreekt. | Melding "Recept vrijgegeven"; de revisie is vrijgegeven. |
+| 4 | Intrekken (zo nodig): open de vrijgegeven ronde (vink **Ook afgeronde tonen** aan), **Recept intrekken**, reden en wachtwoord. Een ingetrokken toekomstige vervanging valt niet vanzelf terug op een andere revisie; de planner kan dan geen nieuwe batches op die revisie plannen. | De intrekking staat bij de ronde. |
 | 5 | Wijzigingen Control Recipe: open de aanvraag van de ploegleider (oude en nieuwe waarde, eenheid, klasse, processtap, reden). Keur goed of af met je wachtwoord. Na de laatste vereiste goedkeuring ontstaat een nieuwe revisie van de Control Recipe; het Master Recipe verandert niet. | Melding "Geactiveerd: nieuwe revisie …" of de afwijzing staat in de historie. |
 
 ## Uitgewerkt voorbeeld (fictief)
@@ -56,3 +56,4 @@ Twijfel over veiligheid of kwaliteit: afkeuren met reden, niet "voorwaardelijk g
 | Datum | Wijziging | Gevalideerde MES-versie |
 |---|---|---|
 | 29 november 2026 | Eerste concept (DOC6) | nog niet gevalideerd |
+| 25 december 2026 | Knopnamen vergeleken met de broncode van de schermen; geen inhoudelijke wijziging | nog niet gevalideerd |

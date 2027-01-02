@@ -1,0 +1,516 @@
+{
+  "format": 1,
+  "source_head": "87328c26b9b7117919776c6f807487af653b4016",
+  "scope": "reviewed source anchors; not complete runtime compatibility proof",
+  "contracts": [
+    {
+      "id": "STORAGE-01",
+      "scope": "IndexedDB database v1 and three stores; preserve identity and old stores",
+      "anchors": [
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "const NAAM = \"batch-invoer\""
+        },
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "const VERSIE = 1"
+        },
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "createObjectStore(\"wachtrij\", { keyPath: \"volgnr\", autoIncrement: true })"
+        },
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "createObjectStore(\"registraties\", { keyPath: \"id\" })"
+        },
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "createObjectStore(\"cache\")"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-02",
+      "scope": "Queue record keys and status; unknown origin remains isolated",
+      "anchors": [
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "status: \"wacht\" | \"fout\" | \"beoordeling\""
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "volgnr?: number"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "aangemaakt: string"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "userId?: string"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "operatorId?: string"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "a.userId === i.sub && a.operatorId === i.operatorId"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-03",
+      "scope": "Atomic enqueue and registration cache update",
+      "anchors": [
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "db.transaction([\"wachtrij\", \"cache\"], \"readwrite\")"
+        },
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "tx.oncomplete = () => ok()"
+        },
+        {
+          "path": "invoer/src/opslag.ts",
+          "literal": "tx.onabort = () => fout"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "opslag.voegActiesToe"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-04",
+      "scope": "Personal registration cache namespace; preserve legacy copies",
+      "anchors": [
+        {
+          "path": "invoer/src/registratieopslag.ts",
+          "literal": "\"registratie:v2:\""
+        },
+        {
+          "path": "invoer/src/registratieopslag.ts",
+          "literal": "i.sub + \":\" + i.operatorId"
+        },
+        {
+          "path": "invoer/src/registratieopslag.ts",
+          "literal": "Oude gedeelde kopieën blijven ongemoeid"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-05",
+      "scope": "Public-only persistent GET cache; personal GETs remain in memory",
+      "anchors": [
+        {
+          "path": "invoer/src/api.ts",
+          "literal": "\"public:v2:\"+pad"
+        },
+        {
+          "path": "invoer/src/api.ts",
+          "literal": "pad === \"/config/pcs\""
+        },
+        {
+          "path": "invoer/src/api.ts",
+          "literal": "persoonlijkeCache = new Map"
+        }
+      ],
+      "operations": [
+        "GET /config/pcs"
+      ],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-06",
+      "scope": "Offline work package v1 storage key, identity/token/expiry isolation",
+      "anchors": [
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "\"werkpakket:v1\""
+        },
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "${i.sub}:${i.operatorId}:${sessie.pc}"
+        },
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "b.token !== token"
+        },
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "b.pakket.offline_valid_until"
+        }
+      ],
+      "operations": [
+        "GET /werkvoorraad/werkpakket"
+      ],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-07",
+      "scope": "Browser session and product keys; logout must not discard queued data",
+      "anchors": [
+        {
+          "path": "invoer/src/sessie.ts",
+          "literal": "\"invoer.pc\""
+        },
+        {
+          "path": "invoer/src/sessie.ts",
+          "literal": "\"invoer.token\""
+        },
+        {
+          "path": "invoer/src/sessie.ts",
+          "literal": "\"invoer.operatornaam\""
+        },
+        {
+          "path": "invoer/src/sessie.ts",
+          "literal": "\"portaal.token\""
+        },
+        {
+          "path": "portaal/src/basis.ts",
+          "literal": "\"portaal.product\""
+        },
+        {
+          "path": "invoer/src/sessie.ts",
+          "literal": "nooit de registraties of wachtrij"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-08",
+      "scope": "Single-use portal handover; legacy timestamp discarded",
+      "anchors": [
+        {
+          "path": "gedeeld/portaloverdracht.ts",
+          "literal": "\"mes.portaloverdracht.v1\""
+        },
+        {
+          "path": "gedeeld/portaloverdracht.ts",
+          "literal": "120_000"
+        },
+        {
+          "path": "gedeeld/portaloverdracht.ts",
+          "literal": "\"invoer.vanStart\""
+        },
+        {
+          "path": "gedeeld/portaloverdracht.ts",
+          "literal": "sessionStorage.removeItem(SLEUTEL)"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "OFFLINE-01",
+      "scope": "Timestamp/operator header contract, server validates device time",
+      "anchors": [
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "\"x-batchgui-moment\""
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "\"x-batchgui-verzonden\""
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "\"x-batchgui-operator\""
+        },
+        {
+          "path": "api/src/auth.ts",
+          "literal": "\"x-batchgui-moment\""
+        },
+        {
+          "path": "api/src/auth.ts",
+          "literal": "\"x-batchgui-verzonden\""
+        },
+        {
+          "path": "api/src/auth.ts",
+          "literal": "\"x-batchgui-operator\""
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "OFFLINE-02",
+      "scope": "Persist explicit start selection exactly; ambiguous mapping fails closed",
+      "anchors": [
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "control_recipe_revisie_id"
+        },
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "control_recipe_stap_id"
+        },
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "matches.length > 1"
+        },
+        {
+          "path": "api/src/routes/registraties.ts",
+          "literal": "control_recipe_revisie_id: Type.Optional"
+        },
+        {
+          "path": "api/src/routes/registraties.ts",
+          "literal": "control_recipe_stap_id: Type.Optional"
+        },
+        {
+          "path": "api/src/routes/registraties.ts",
+          "literal": "execution_occurrence_start($1,$2,$3,$4,$5,$6,$7)"
+        }
+      ],
+      "operations": [
+        "POST /registraties"
+      ],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "OFFLINE-03",
+      "scope": "Queue allowlist and prohibited secrets, review instead of unsafe replay",
+      "anchors": [
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "function toegestaanOffline"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "function bevatGeheim"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "function zonderGeheim"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "toepassingsStart ? \"beoordeling\" : \"fout\""
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "const blockedStart = alle.find"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "a.pad === \"/registraties\" && a.status !== \"wacht\""
+        }
+      ],
+      "operations": [
+        "POST /registraties",
+        "POST /batches",
+        "POST /lots",
+        "POST /stilstand",
+        "POST /overdracht"
+      ],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "OFFLINE-04",
+      "scope": "Rejected input case preserves origin, path, body and idempotence key",
+      "anchors": [
+        {
+          "path": "api/src/app.ts",
+          "literal": "execution_input_case_record("
+        },
+        {
+          "path": "api/src/app.ts",
+          "literal": "tekst(body.id) ?? createHash(\"sha256\")"
+        },
+        {
+          "path": "api/src/app.ts",
+          "literal": "req.url.split(\"?\")[0]"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "DB-CONTRACT-01",
+      "scope": "Migration registry and historical schema detection",
+      "anchors": [
+        {
+          "path": "tools/migreer.mjs",
+          "literal": "to_regclass('fabriek.schema_versie')"
+        },
+        {
+          "path": "tools/migreer.mjs",
+          "literal": "SELECT nummer FROM fabriek.schema_versie"
+        },
+        {
+          "path": "tools/migreer.mjs",
+          "literal": "INSERT INTO fabriek.schema_versie (nummer, naam)"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "DB-CONTRACT-02",
+      "scope": "Package time shift uses dynamic table/column names",
+      "anchors": [
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "EXECUTE format('SELECT max(%I) FROM fabriek.%I'"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "EXECUTE format('UPDATE fabriek.%I SET %s'"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "'schema_versie', 'onderhoud_log'"
+        },
+        {
+          "path": "tools/pakket/opstarten.mjs",
+          "literal": "sqlBestand(\"naar_nu.sql\")"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "'rooster_ploeg', 'cyclus_start'"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "x.table_name=l.tabel AND x.column_name=j.key"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "WHERE l.tabel IN ('gebruiker','operator','pc','processtap','veld')"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "DB-CONTRACT-03",
+      "scope": "Runtime compatibility role and transaction settings",
+      "anchors": [
+        {
+          "path": "api/src/db.ts",
+          "literal": "session_user IN ('mes_app', 'batchgui_app')"
+        },
+        {
+          "path": "api/src/db.ts",
+          "literal": "set_config('fabriek.gebruiker'"
+        },
+        {
+          "path": "api/src/db.ts",
+          "literal": "set_config('fabriek.moment'"
+        },
+        {
+          "path": "api/src/db.ts",
+          "literal": "set_config('search_path', 'fabriek,public', true)"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "API-01",
+      "scope": "Work package generated from authoritative DB routine, response schema deliberately open for nested batches",
+      "anchors": [
+        {
+          "path": "api/src/routes/werkvoorraad.ts",
+          "literal": "production_execution_package()"
+        },
+        {
+          "path": "invoer/src/werkpakket.ts",
+          "literal": "interface Werkpakket"
+        }
+      ],
+      "operations": [
+        "GET /werkvoorraad/werkpakket"
+      ],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "API-02",
+      "scope": "Fastify schema rejects unknown properties instead of dropping them",
+      "anchors": [
+        {
+          "path": "api/src/app.ts",
+          "literal": "removeAdditional: false"
+        },
+        {
+          "path": "api/src/openapi.ts",
+          "literal": "app.swagger()"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-09",
+      "scope": "Service worker caches only static build assets, no authenticated/API responses; do not clear IndexedDB when replacing static caches",
+      "anchors": [
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "const CACHE = \"invoer-\" + __VERSIE__"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "k.startsWith(\"invoer-\") && k !== CACHE"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "e.request.headers.has(\"authorization\")"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "if (url.search) return"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "if (!BESTANDEN.includes(url.pathname)) return"
+        },
+        {
+          "path": "invoer/vite.config.ts",
+          "literal": "createHash(\"sha256\").update(bestanden.join(\"|\"))"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "API-03",
+      "scope": "Finite server-side resource class/asset create and hierarchy/equipment/class/asset rename dispatch; no client-supplied SQL identifier",
+      "anchors": [
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "[[\"classes\",\"class\"],[\"assets\",\"asset\"]] as const"
+        },
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "[[\"hierarchy\",\"hierarchy\"],[\"equipment\",\"equipment\"],[\"classes\",\"class\"],[\"assets\",\"asset\"]] as const"
+        },
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "\"SELECT resource_\"+fn+\"_create($1,$2) AS id\""
+        },
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "\"SELECT resource_\"+fn+\"_rename($1,$2,$3) AS change_no\""
+        }
+      ],
+      "operations": [
+        "POST /resources/classes",
+        "POST /resources/assets",
+        "PATCH /resources/hierarchy/{id}",
+        "PATCH /resources/equipment/{id}",
+        "PATCH /resources/classes/{id}",
+        "PATCH /resources/assets/{id}"
+      ],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    }
+  ]
+}

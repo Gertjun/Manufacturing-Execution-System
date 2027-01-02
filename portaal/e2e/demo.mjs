@@ -45,11 +45,11 @@ await p.waitForTimeout(800);
 await p.screenshot({ path: `${SHOTS}/01-kwaliteit.png` });
 check(true, "Portaal Kwaliteit toont overzicht");
 
-// Trend
-await port.getByRole("link", { name: "Trend bekijken" }).first().click();
+// Regelkaart (vervangt Trend per veld, D154)
+await port.getByRole("link", { name: "Regelkaart bekijken" }).first().click();
 await p.waitForTimeout(1500);
 await p.screenshot({ path: `${SHOTS}/02-trend.png` });
-check(await port.locator("svg").count() > 0, "trendgrafiek getekend");
+check(await port.locator("svg").count() > 0, "regelkaart getekend");
 
 // Naast elkaar: invoer links, een nieuwe batch met afwijking invoeren
 await p.getByRole("button", { name: "Naast elkaar" }).click();
@@ -60,7 +60,7 @@ await inv.getByLabel("Gebruikersnaam").fill("operator.a");
 await inv.getByLabel("Wachtwoord").fill("demo");
 await inv.getByRole("button", { name: "Inloggen" }).click();
 await inv.getByRole("heading", { name: "Kies een stap" }).waitFor();
-await inv.locator(".tegel", { hasText: "Process Step 1" }).first().click();
+await inv.locator(".tegel", { hasText: "Processtap 1" }).first().click();
 await inv.getByText("Ongeplande batch aanmaken").click();
 await inv.getByLabel("Nieuwe batch").fill("b-2026-9001");
 await inv.getByRole("button", { name: "Aanmaken en starten" }).click();
@@ -74,7 +74,7 @@ await inv.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
 await p.waitForTimeout(1500);
 await inv.getByRole("button", { name: "Stap afronden" }).click();
 await inv.getByRole("dialog").getByRole("button", { name: "Afronden" }).click();
-await inv.getByRole("heading", { name: "Process Step 1" }).waitFor();
+await inv.getByRole("heading", { name: "Processtap 1" }).waitFor();
 await p.waitForTimeout(800);
 const reg = await p.evaluate(async () => {
   const api = window.demoApi;

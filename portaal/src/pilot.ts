@@ -1,6 +1,7 @@
 import { h, laden, melding, toon, vraag } from "../../gedeeld/ui";
 import { haal, qs, sessie, stuur } from "./basis";
 import { fout, kop, kort, tabel } from "./kwaliteit/schermen";
+import { formatDurationMinutes } from "../../gedeeld/notatie";
 
 /**
  * Pilotoverzicht (#77, D66): hoe de invoer in de pilot loopt. Beheerder (Beheer) en productiemanager
@@ -20,7 +21,8 @@ interface Overzicht {
 const keuze: { van?: string; tot?: string } = {};
 
 const getal = (n: number) => h("span", { class: "getal" }, n.toLocaleString("nl-NL"));
-const minuten = (m: number | null) => (m === null ? "" : m < 60 ? `${m.toLocaleString("nl-NL", { maximumFractionDigits: 1 })} min` : `${Math.floor(m / 60)} u ${Math.round(m % 60)} min`);
+// Bevinding 37: vanaf een uur de centrale duurnotatie (d/u/min); daaronder blijft één decimaal zichtbaar.
+const minuten = (m: number | null) => (m === null ? "" : m < 60 ? `${m.toLocaleString("nl-NL", { maximumFractionDigits: 1 })} min` : formatDurationMinutes(m));
 const procent = (x: number) => `${(x * 100).toLocaleString("nl-NL", { maximumFractionDigits: 0 })}%`;
 const dagNaam = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
 

@@ -1,0 +1,9 @@
+# Beveiligd MES-rollenbeheer
+
+Deze native Windows-proefbediening is voor een fictieve, geïsoleerde beheerwerkplek. Database 0261 start zonder inschrijving voor configureerbare rollen. De normale MES-website bevat geen ingang voor deze bediening.
+
+Gebruik CPython 3.12 met Tk en psycopg 3.2 met gebundelde libpq uit de goedgekeurde interne softwarebron. Houd het script en de door beheer verstrekte TLS-instellingen samen in een besloten proefmap. Start met `python security_gui.py <vast-beheerendpoint.json>`. Het instellingenbestand bevat uitsluitend `host`, `port`, `database` en `ca_file`. Beheer verstrekt de vertrouwde CA. Gebruik een DNS-naam die bij het certificaat past. De verbinding gebruikt TLS met volledige certificaat- en hostnaamcontrole en vraagt persoonlijk om credentials. De gebruikersinterface houdt geen wachtwoord in instellingen of log bij. De verbinding weigert een server die SQL-parameterwaarden kan loggen. Beheer configureert beide PostgreSQL-parameterloglimieten op nul op de proefserver.
+
+Meld aan met een bestaande gebonden persoonlijke login. Het rollenoverzicht toont versies, permissions, aanvragen, persoonsgrants en recente audit. Kies onderaan een opdracht en controleer de samenvatting vóór persoonlijke bevestiging. Gebruik rolversie-ID en persoons-/grant-ID uit de geautoriseerde werkcontext bij toekenning of vervanging. Een mislukte verbinding na verzending geeft het opdracht-ID voor gecontroleerde audit. Controleer het resultaat voordat opnieuw een opdracht wordt ingediend. Afmelden, venster sluiten, verlies van de Windows-invoerdesktop en sessieverval sluiten de verbinding.
+
+Voor een kandidaat volgen nog een reproduceerbaar Windows-proefpakket, fysieke TLS-/herstel-/schermproeven en afzonderlijke veilige activering. Dit bestand voegt de bediening niet toe aan het normale laptoppakket.

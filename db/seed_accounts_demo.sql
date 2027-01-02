@@ -92,6 +92,10 @@ SELECT g.id,v.role_code FROM (VALUES
  ('mes.quality','quality_technician'),
  ('mes.quality.approver','quality_approver'),
  ('mes.maintenance','maintenance_technician'),
+ -- W46-03-A: expliciete aanvullende grants uitsluitend voor fictieve demoaccounts.
+ ('mes.maintenance','resource_catalog_manager'),
+ ('mes.maintenance','resource_status_manager'),
+ ('mes.security.a','resource_scope_administrator'),
  ('mes.system','system_administrator'),
  ('mes.security.a','security_administrator'),
  ('mes.security.b','security_administrator'),

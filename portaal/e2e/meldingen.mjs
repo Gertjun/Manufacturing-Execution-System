@@ -50,18 +50,23 @@ const inloggen = async (naam) => {
 try {
   console.log("\nKwaliteit");
   await inloggen("kwaliteit1");
-  await page.locator(".menu-meldingen").waitFor();
-  const [{ n }] = await q(`SELECT count(*)::int AS n FROM fabriek.melding m WHERE m.voor_rollen @> ARRAY['kwaliteit'] AND m.aangemaakt_op > now() - interval '30 days'
+  // Wacht op de eerste telling: die zet ook de taken klaar die nu openstaan (D204).
+  await page.waitForFunction(() => !!document.querySelector(".bar-messages .teller")?.textContent);
+  const [{ n }] = await q(`SELECT count(*)::int AS n FROM fabriek.melding m CROSS JOIN fabriek.gebruiker ik WHERE ik.gebruikersnaam = 'kwaliteit1' AND m.voor_rollen && ARRAY['kwaliteit','kwaliteit_meten']
+                             -- D204: een taak telt zolang het werk openstaat; een gewone melding 30 dagen.
+                             AND coalesce(fabriek.notification_task_open(ik.id, m.soort, m.bron_id, m.product_id), m.aangemaakt_op > now() - interval '30 days')
                              AND NOT EXISTS (SELECT 1 FROM fabriek.melding_gelezen g JOIN fabriek.gebruiker u ON u.id = g.gebruiker_id WHERE g.melding_id = m.id AND u.gebruikersnaam = 'kwaliteit1')`);
-  await page.waitForFunction((x) => document.querySelector(".menu-meldingen .teller")?.textContent === String(x), n);
+  await page.waitForFunction((x) => document.querySelector(".bar-messages .teller")?.textContent === String(x), n);
   check(`Teller in het menu toont ${n} ongelezen`, n > 0, String(n));
-  await page.locator(".menu-meldingen").click();
+  await page.locator(".bar-messages").click();
   await page.getByRole("heading", { name: "Meldingen" }).waitFor();
   await page.locator(".melding-rij").first().waitFor();
-  check("Lijst met ongelezen meldingen", (await page.locator(".melding-rij").count()) === Math.min(n, 200));
+  const shown = await page.locator(".melding-rij").count(), earlier = await page.locator(".melding-rij .sub", { hasText: /^Eerder,/ }).count();
+  check("Lijst met ongelezen meldingen; dezelfde soort over hetzelfde werk staat samen (78)", shown + earlier === Math.min(n, 200) && shown <= n, `${shown} + ${earlier} van ${n}`);
+  check("32 een beoordelaar ziet alleen wat nog speelt", n < 40, String(n));
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-meldingen.png`, fullPage: true });
-  await page.locator(".melding-rij").first().getByRole("button", { name: "Gelezen" }).click();
-  await page.waitForFunction((x) => document.querySelector(".menu-meldingen .teller")?.textContent === String(x - 1) || (x === 1 && document.querySelector(".menu-meldingen .teller")?.textContent === ""), n);
+  await page.locator(".melding-rij").filter({ hasNotText: "Eerder," }).first().getByRole("button", { name: "Gelezen" }).click();
+  await page.waitForFunction((x) => document.querySelector(".bar-messages .teller")?.textContent === String(x - 1) || (x === 1 && document.querySelector(".bar-messages .teller")?.textContent === ""), n);
   check("Gelezen: teller één lager", true);
 
   console.log("\nNieuwe melding");
@@ -70,7 +75,7 @@ try {
   const initTeller = page.waitForResponse(r=>new URL(r.url()).pathname==="/meldingen" && r.ok());
   await page.goto(`${BASIS}/portaal/#/kwaliteit/overzicht`);
   await initTeller;
-  await page.waitForFunction(x=>document.querySelector(".menu-meldingen .teller")?.textContent === (x ? String(x) : ""), n-1);
+  await page.waitForFunction(x=>document.querySelector(".bar-messages .teller")?.textContent === (x ? String(x) : ""), n-1);
   const [b] = await q("SELECT batchnummer FROM fabriek.batch WHERE status = 'in_productie' ORDER BY batchnummer LIMIT 1");
   await q(`INSERT INTO fabriek.batch_besluit (batch_id, besluit, reden, besloten_door)
            SELECT b.id, 'in_beoordeling', 'e2e: kleur wijkt af', g.id FROM fabriek.batch b, fabriek.gebruiker g
@@ -80,20 +85,20 @@ try {
   await poll;
   await page.locator("#melding", { hasText: "Nieuwe melding" }).waitFor({ timeout: 15000 });
   check("Nieuwe melding verschijnt onderin beeld", (await page.locator("#melding").innerText()).includes(b.batchnummer));
-  await page.locator(".menu-meldingen").click();
+  await page.locator(".bar-messages").click();
   await page.locator(".melding-rij", { hasText: "e2e: kleur wijkt af" }).getByRole("link", { name: "Bekijken" }).click();
   await page.waitForFunction((nr) => location.hash === `#/kwaliteit/batch/${nr}`, b.batchnummer);
   check("Bekijken opent de batch", true);
-  await page.locator(".menu-meldingen").click();
+  await page.locator(".bar-messages").click();
   await page.getByRole("button", { name: "Alles gelezen" }).click();
   await page.getByText("Geen ongelezen meldingen.").waitFor();
-  check("Alles gelezen: lijst leeg, teller weg", (await page.locator(".menu-meldingen .teller").innerText()) === "");
+  check("Alles gelezen: lijst leeg, teller weg", (await page.locator(".bar-messages .teller").innerText()) === "");
 
   console.log("\nRollen");
   await page.evaluate(() => localStorage.clear());
   await inloggen("beheerder1");
   await page.getByRole("heading", { name: "Accounts" }).waitFor();
-  check("Technisch beheer heeft geen operationele meldingen", await page.locator(".menu-meldingen").count() === 0);
+  check("Technisch beheer heeft geen operationele meldingen", await page.locator(".bar-messages").count() === 0);
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n")[0]);
   await shot("fout").catch(() => {});

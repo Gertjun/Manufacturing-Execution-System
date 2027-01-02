@@ -1,26 +1,21 @@
 /* Gedeeld door invoerscherm en portalen: staten en klikzone van knoppen (ROADMAP #42, richtlijnen §5). */
 
-/* Kleine knoppen zijn kleiner om te zien, maar de klikzone is altijd minstens 44 px hoog. */
-.knop-klein, .knop-mini, .excel-knop { position: relative; min-height: var(--doel-klein); }
-.knop-klein::before, .knop-mini::before, .excel-knop::before {
-  content: ""; position: absolute; left: 0; right: 0;
-  top: calc((var(--doel-klein) - var(--doel-min)) / 2); bottom: calc((var(--doel-klein) - var(--doel-min)) / 2);
-}
-
 /* Bezig: de knop is meteen niet nogmaals te klikken (klik wordt tegengehouden, de knop blijft er gewoon uitzien) (gedeeld/ui.ts, bezigTijdens);
-   het draaiende rondje verschijnt pas na 0,4 s, zodat een snelle actie geen flits geeft. */
+   de lopende streep verschijnt pas na 0,4 s, zodat een snelle actie geen flits geeft. */
 .knop.knop-bezig { cursor: progress; }
+/* De knop verandert niet van maat en de tekst blijft leesbaar: een lopende streep onderin (D203). */
+.knop { position: relative; }
 .knop.knop-bezig::after {
-  content: ""; display: inline-block; width: .9em; height: .9em; margin-left: var(--space-2); vertical-align: -0.1em;
-  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
-  opacity: 0; animation: knop-draai .8s linear infinite, knop-verschijn 0s .4s forwards;
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; opacity: 0;
+  background: linear-gradient(90deg, transparent 0 30%, currentColor 30% 70%, transparent 70%) 0 0 / 200% 100%;
+  animation: knop-loopt 1.2s linear infinite, knop-verschijn 0s .4s forwards;
 }
-@keyframes knop-draai { to { transform: rotate(360deg); } }
+@keyframes knop-loopt { from { background-position: 200% 0; } to { background-position: 0 0; } }
 @keyframes knop-verschijn { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .knop.knop-bezig::after { animation: knop-verschijn 0s .4s forwards; border-right-color: currentColor; border-style: dotted; }
+  .knop.knop-bezig::after { animation: knop-verschijn 0s .4s forwards; background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 12px); }
 }
-/* Wacht de knop op een keuze in een venster ("Klopt dit?"), dan geen rondje achter het venster. */
+/* Wacht de knop op een keuze in een venster ("Klopt dit?"), dan geen lopende streep achter het venster. */
 body:has(dialog[open]) .knop.knop-bezig::after { visibility: hidden; }
 
 /* B+ gedeelde visuele knopvarianten. Afmetingen blijven per werkcontext. */
@@ -40,3 +35,15 @@ body:has(dialog[open]) .knop.knop-bezig::after { visibility: hidden; }
   background: var(--grens-vlak); color: var(--grens-donker); border-color: var(--grens-donker);
 }
 .knop:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Meer: minder gebruikte handelingen van een regel (D203); de lijst opent over de inhoud, niets verspringt. */
+.more-menu { position: relative; display: inline-block; }
+.more-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: var(--doel-min); }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-menu > summary::after { content: "▾" / ""; margin-left: var(--space-2); }
+.more-menu-items {
+  position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 20; display: grid; gap: var(--space-2); width: max-content; max-width: min(20rem, 80vw);
+  padding: var(--space-3); background: var(--vlak); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-sm); box-shadow: var(--schaduw);
+}
+.more-menu-items > .knop { width: 100%; justify-content: flex-start; text-align: left; }
+@media print { .more-menu { display: none; } }

@@ -7,6 +7,8 @@ import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import { Type, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { registreerAuth } from "./auth.js";
+import { containsSecret } from "./geheim.js";
+import { rememberRouteSchema, storableBody } from "./bekendevelden.js";
 import type { Db } from "./db.js";
 import { foutAfhandeling } from "./fouten.js";
 import authRoutes from "./routes/auth.js";
@@ -30,6 +32,7 @@ import meldingRoutes from "./routes/meldingen.js";
 import stilstandRoutes from "./routes/stilstand.js";
 import certificaatRoutes from "./routes/certificaat.js";
 import werkvoorraadRoutes from "./routes/werkvoorraad.js";
+import startBlockRoutes from "./routes/startBlocks.js";
 import herbewerkingRoutes from "./routes/herbewerkingen.js";
 import keuringRoutes from "./routes/keuringen.js";
 import conflictRoutes from "./routes/conflicten.js";
@@ -43,6 +46,8 @@ export interface AppOpties {
   db: Db;
   jwtGeheim: string;
   logger?: boolean | { level: string };
+  /** Alleen voor geïsoleerde serverproeven met ingeschreven testwerkstations. */
+  startRequestTestRoutes?: boolean;
   /** Map met het gebouwde invoerscherm; wordt op /invoer/ aangeboden. */
   invoerMap?: string;
   /** Map met de gebouwde portalen-app; wordt op /portaal/ aangeboden. */
@@ -57,7 +62,15 @@ declare module "fastify" {
   }
 }
 
-export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https }: AppOpties) {
+declare module "fastify" {
+  interface FastifyContextConfig {
+    /** Nooit via de offline wachtrij: een geweigerd verzoek wordt niet als offline invoer bewaard. */
+    directOnly?: boolean;
+  }
+}
+
+
+export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https, startRequestTestRoutes = false }: AppOpties) {
   // Strikt: onbekende eigenschappen geven een fout in plaats van stil te verdwijnen.
   // Met https is het type van de onderliggende server anders; voor de routes maakt dat niet uit.
   const app = (
@@ -65,6 +78,11 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   ).withTypeProvider<TypeBoxTypeProvider>();
   app.decorate("db", db);
   app.setErrorHandler(foutAfhandeling);
+  // G-170-B1 V02: ook een onbekend adres antwoordt in de vaste vorm { fout }, zodat het invoerscherm een echte weigering
+  // (bijvoorbeeld een pad dat na een update niet meer bestaat, D18) kan onderscheiden van een antwoord van een tussenstation.
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ fout: "Onbekend adres" }));
+  // #170 (D174): het inhoudsschema van elke route, om geweigerde invoer alleen met bekende velden te bewaren.
+  app.addHook("onRoute", rememberRouteSchema);
 
   // Beveiligingskoppen (D45). Pagina's laden alleen scripts, stijlen en gegevens van deze server;
   // de API-documentatie (/docs) gebruikt eigen scripts en krijgt daarom geen CSP.
@@ -100,18 +118,29 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
     if (!pcId) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const tekst = (x: unknown) => (typeof x === "string" ? x : null);
-    const batch = tekst(body.batchnummer) ?? (Array.isArray(body.batchnummers) ? tekst(body.batchnummers[0]) : null) ?? tekst(body.lotnummer);
+    // #170 (D174, G-170-B2 V07): alleen de velden die deze route kent. Ook batchnummer en stapcode voor het
+    // pilotoverzicht en de zaak komen hieruit, zodat een onbekend veld nergens als kolom terechtkomt.
+    const known = storableBody((req.routeOptions.schema as { body?: Record<string, unknown> } | undefined)?.body, req.body) as Record<string, unknown>;
+    const batch = tekst(known.batchnummer) ?? (Array.isArray(known.batchnummers) ? tekst(known.batchnummers[0]) : null) ?? tekst(known.lotnummer);
+    const stapcode = tekst(known.stapcode);
     await app.db.query("SELECT fabriek.leg_weigering_vast($1, $2, $3, $4, $5, $6, $7, $8)",
-      [pcId, sub ?? null, operatorId ?? null, req.url.split("?")[0], status, (req as { weigering?: string }).weigering ?? null, tekst(body.stapcode), batch])
+      [pcId, sub ?? null, operatorId ?? null, req.url.split("?")[0], status, (req as { weigering?: string }).weigering ?? null, stapcode, batch])
       .catch((e: Error) => req.log.warn({ err: e }, "geweigerde invoer niet vastgelegd"));
     // #120.5 (D124/C4): geweigerde handeling uit de offline wachtrij volledig bewaren voor gecontroleerde
     // beoordeling. Alleen wachtrijverzoeken (kop met apparaattijd); hetzelfde verzoek geeft geen tweede zaak.
+    // G-163-B2 N05: de kop komt van de client en is dus geen bewijs. Een route die nooit via de wachtrij loopt en elk
+    // verzoek met een wachtwoord of token krijgt hier geen zaak; zulke inhoud wordt nergens bewaard.
     const moment = req.headers["x-batchgui-moment"];
-    if (typeof moment === "string" && moment) {
+    if (typeof moment === "string" && moment && !req.routeOptions.config.directOnly && !containsSecret(req.body)) {
       const pad = req.url.split("?")[0];
-      const sleutel = tekst(body.id) ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
+      // #161 (D164): een nieuwe pc stuurt een eigen verzoeksleutel mee (alleen UUID); oudere pc's niet (D18).
+      const requestKeyHeader = req.headers["x-batchgui-request-key"];
+      const clientKey = typeof requestKeyHeader === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKeyHeader)
+        ? requestKeyHeader.toLowerCase() : null;
+      const sleutel = tekst(body.id) ?? clientKey ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
+      // #170 (D174): alleen de velden die deze route kent; de sleutel hierboven komt nog uit de volledige inhoud (zoals de pc).
       await app.db.query("SELECT fabriek.execution_input_case_record($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",
-        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(body), moment, sleutel, batch, tekst(body.stapcode)])
+        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(known), moment, sleutel, batch, stapcode])
         .catch((e: Error) => req.log.warn({ err: e }, "offline invoerzaak niet vastgelegd"));
     }
   });
@@ -140,7 +169,7 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   await app.register(recipeRoutes, { prefix: "/recipes" });
   await app.register(resourceRoutes, { prefix: "/resources" });
   await app.register(batchRoutes, { prefix: "/batches" });
-  await app.register(registratieRoutes, { prefix: "/registraties" });
+  await app.register(registratieRoutes, { prefix: "/registraties", startRequestTestRoutes });
   await app.register(lotRoutes, { prefix: "/lots" });
   await app.register(beheerRoutes, { prefix: "/beheer" });
   await app.register(analyseRoutes, { prefix: "/analyse" });
@@ -150,6 +179,7 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   await app.register(conflictRoutes, { prefix: "/conflicten" });
   await app.register(specificatieRoutes, { prefix: "/specificaties" });
   await app.register(naleveringRoutes, { prefix: "/nalevering" });
+  await app.register(startBlockRoutes, { prefix: "/start-blocks" });
   await app.register(terugmeldingRoutes, { prefix: "/terugmeldingen" });
   await app.register(pilotRoutes, { prefix: "/pilot" });
   await app.register(planningRoutes, { prefix: "/planning" });

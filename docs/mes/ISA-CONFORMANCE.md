@@ -91,3 +91,17 @@ D122 (fase 5): dispatching als afzonderlijke activiteit met per job order vastge
 
 Geen volledige conformiteitsclaim; volledige normteksten en toetsbewijs ontbreken.
 
+## Fase 6.1 – WP5: behoud normmodel en afbakening
+
+ISA-88 Part 1/2: herbruikbare procesdefinitie is niet de identiteit van een proceduretoepassing. Batchtoepassing wordt geïdentificeerd binnen een Control Recipe en verwijst naar de exacte onveranderlijke revisie bij uitvoering (0189/0190); dit is een eigen relationele implementatie, geen voorgeschreven ISA-sleutel. ISA-88 Part 4: behoud oorspronkelijke feiten en expliciete onzekerheid voor historische koppelingen; voorbereiding batch production record, geen EBR-uitbreiding (fase 7). ISA-95 Part 3: job order blijft per batch, registratie per proceduretoepassing; geen nieuwe job order per fase, geen wijziging dispatching of kwaliteitsvrijgave. Lotprocedure en material actuals volgen in afgesproken WP5-scope. Geen PLC/DCS-logica, permissives, safety interlocks, machine-state-control of automatische setpointsturing. Geen directe nieuwe runtimegrants. 0188 blijft blokkeren totdat de uitvoeringsketen herhaalde toepassingen end-to-end ondersteunt. Conceptuele ontwerpmapping, geen formele normclausuleverificatie of conformiteitsclaim; tests nog open.
+
+WP5.3, schema 0226: de D141-toets koppelt batchwerk aan de exacte eigen werkvrijgavebaseline en bevroren Control Recipe. Het work request behoudt zijn oorspronkelijke normvrijgave en elke job order blijft het batchwerk vertegenwoordigen. De expliciet bevestigde opvolger levert de ontbrekende lotinhoud voor de interne diagnose. De bewijsgrenzen en open operationele criteria staan bij [WP5.3](ACCEPTANCE-CRITERIA.md#fase-61--wp53-d140-en-d141).
+
+
+WP5.3, schema 0228 (concept): append-only opslagfundament voor het lotcontract met exacte procedurebron en vormingsregistratie; behoud van oorspronkelijke batch- en vrijgavefeiten. Geen nieuwe job order of machinebesturing, geen operationele vrijgave of formele ISA-conformiteitsclaim. Atomaire uitvoeringsintegratie en onafhankelijk bewijs staan open.
+
+
+WP5.3, schema 0229 (concept): afzonderlijke lotgebonden proceduretoepassing met exacte MBR-herkomst, onafhankelijk van fysieke processtapcode. Geen verandering van ISA-95 job order, geen machinebesturing, geen operationele vrijgave of formele normconformiteitsclaim.
+
+
+WP5.3, schema 0230 (concept): registratiebewijs per exacte lotproceduretoepassing en poging, met behoud van oorspronkelijke feiten en expliciete onbekende historie. Geen nieuwe job order of machinebesturing, geen operationele vrijgave of formele normconformiteitsclaim.

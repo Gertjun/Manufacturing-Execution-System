@@ -1,6 +1,6 @@
 # Acceptatiecriteria
 
-D89 G01–G08 en D87/D88. Voor elke PR scenario's vooraf definiëren, gericht testen, Node 22 selectief op concept-PR via compatibiliteit-test, beide suites op actuele head/base bij acceptatie-test (D90). Geen testverzwakking; eigenaar merget. Documentatie-only volgens actuele allowlist; de acht expliciete docs/mes-bestanden vallen onder de documentatie-uitzondering. Geen versie/release voor ontwerpdocumentatie.
+Testprocedure: [centrale teststrategie](../project/TEST-STRATEGY.md). De onderstaande functionele eisen blijven gelden. Historische tussenstanden en eerdere audits zijn bewijs op hun toenmalige bron, geen actuele openstaande opdrachten; raadpleeg de [actuele roadmap](../../ROADMAP.md) voor de resterende scope.
 
 | Poort | Minimaal bewijs |
 |---|---|
@@ -937,3 +937,58 @@ Geen nieuwe beveiligingsbevinding. De onverwachte 201 tijdens de ontwikkeling va
 - R-F6-04: scherm en menu hernoemd naar Weekplanning volgens D132; historische migratiemelding ongewijzigd.
 - Volledige regressie [46421133759](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46421133759) op `21fd9a14bb70d3ffd1b423612498df2d918e4e8c` (base `dc5955dc625c0d30428c470674a2676b3496dd83`): Node 26 en Node 22 groen, inclusief database/migraties, beperkte API-verbinding, security, Chrome-schermen en Linux-laptoppakket. Diagramcontrole [46421133810](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46421133810) en documentatiecontrole [46420867573](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46420867573) groen.
 - Geen formele technische acceptatie of aparte auditconclusie vastgelegd. R-F6-06 en R-F6-07 blijven ongewijzigd; Windows, fysieke offline/netwerktest en praktijkvalidatie DOC6 open. Geen release of pilotvrijgave.
+
+## Technische afsluiting #151/#154 (30 november 2026)
+
+PR #17 technisch geaccepteerd door opdrachtgever op `f250ed8`, [acceptatieregistratie](https://github.com/Gertjun/Manufacturing-Execution-System/pull/17#issuecomment-7279701862); merge `1594e4a`, identieke inhoud; main Tests 46427434417 en Documentatiecontrole 46427434447 groen. Afzonderlijke [integriteitsaudit 46426097554](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46426097554) op `317352f` (ten opzichte van `21fd9a14` uitsluitend auditworkflow toegevoegd): dataset-SHA256 klopt, 360 FK-controles met nul verweesde records vóór en na tijdsomzetting. Dit vervangt de eerdere open auditverificatie, geen externe certificering. Windows-praktijk en DOC6 blijven open; zie [PRAKTIJKTESTS](../PRAKTIJKTESTS.md).
+
+## Fase 6.1 — WP3: herexport vaste testdataset (1 december 2026)
+
+- [Herexport 46644136614](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46644136614) op `736a55d2a32308235dc60b11febb177f87f07abe` groen: bestaande fictieve 90-daagse dataset op schema 0187 geladen, zonder nieuwe simulatie of datumverschuiving geëxporteerd en opnieuw geïmporteerd. Tabelinhoud en sequentiestanden identiek; migratiehistorie inhoudelijk identiek behalve installatiegebonden datum/tijdvelden (de tabel wordt door schema.sql opgebouwd, niet door de dump).
+- Eerdere pogingen 46633572305 (ongeldige job-context) en 46643646713 (checksumverschil schema_versie) gecorrigeerd. Automatische commit `6ec43b1c7387769e46931a5785b0692ca313ddd7` wijzigt uitsluitend `tools/pakket/testdata.sql`. PR-runs 46644246069 en 46644245942 vereisten actie; geen regressiebewijs. Tijdelijke herexportworkflow verwijderd na geslaagd bewijs. Integrale regressie, technische WP3-afsluiting en fysieke Windows-acceptatie blijven open; geen merge of release.
+
+WP3 technische regressie op `5af1e858bdaa7952e50f91338ec608f266e50570` (base `1594e4a7df73f0e2fd3b0353dee710d09f2ba217`): [Tests 1150](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46645862885), [Diagramcontrole 143](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46645862836) en [Documentatiecontrole 707](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46645848722) groen. Node 26 volledige suite en Node 22 compatibiliteit uitgevoerd; schema/migraties, databasedocumentatie (148 tabellen, 363 FK's), API, security, beheertools, Linux-laptoppakket en Chrome-schermen groen. Technische uitvoering WP3 afgerond; fysieke W46-02-I/W07-UX07 en formele faseacceptatie blijven open. Geen merge of release.
+
+## Fase 6.1 — WP4: MOC-praktijkoptimalisatie (1 december 2026)
+
+- W46-02-J/K/L: gedeelde toelichting op verantwoordelijkheden Engineering, Productie en Kwaliteit in MOC en beoordelingsdossier; opgegeven onderbouwing en afgeleide verschillen per impactgebied geïntegreerd; ontbrekende onderbouwing zichtbaar. Conceptpreflight gebruikt bestaande persoonlijke `release-validation`-route met versie-, teller- en statuscontrole. Blokkades tonen serverdetail, code en record-ID; geen nieuwe indieningspoort, geen vrijgavebesluit. Bestaande onafhankelijke beoordelingen, bevoegdheden en definitieve serverassert ongewijzigd; schema 0187.
+- [Engineering-regressie 1155](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46651849626) op `2ec488d56c2b2704220527b3e48d8722dd229dc2`, base `1594e4a7df73f0e2fd3b0353dee710d09f2ba217`, job 142657954061: builds en individuele Chrome-regressie daadwerkelijk groen, inclusief conceptblokkade, roltoelichtingen, behoud formele indieningsactie en bestaande beoordelings-/vrijgavescenario's. [Documentatiecontrole 710](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46651830395) groen. Eerdere run 1153 faalde bij TypeScript-build (null DOM-argument), gecorrigeerd zonder versoepeling van assertions. Gerichte technische validatie gereed; geïntegreerde impactweergave en bruikbaarheid nog fysiek te toetsen, volledige regressie op definitieve fase-6.1-kandidaat open. Geen merge of release.
+
+## Fase 6.1 — WP5.0: structurele SQL-bronintegriteit (D135)
+
+- Naar aanleiding van de syntaxisfout in run 1160: migraties zijn de enige handmatig onderhouden SQL-bron; `tools/generate_schema.py` genereert `db/schema.sql` deterministisch met letterlijke byteverwerking en automatisch versieregister. `tests/test_schema_generation.py` toetst dollarquoting, volgorde en bronformaat. Documentatie-CI controleert de generator en exacte uitvoer ook op concept-PR's. CLAUDE.md en AGENTS.md leggen de werkwijze vast.
+- [Eenmalige overgangsvalidatie](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46657571985) op `239d906625c032e63caec118d26a8e96a72152b8` geslaagd: generatorregressies, PostgreSQL 18-installatie oud en nieuw schema, schema-only dumpvergelijking (zonder eigenaars/ACL's), migratienummer- en naamvergelijking en `tests/test_migraties.sh`. Geautomatiseerde schema-output gecommit op `927291bdc200140e57ec113ac08f667943faa5a4`. Geen historische migratie gewijzigd; schema 0188. Tijdelijke workflow verwijderd na generatie. Permanente CI-controle op nieuwe head, beperkte rechten, functionele regressies en integrale acceptatie blijven afzonderlijke poorten; geen releaseclaim.
+
+### WP5.0 / WP5.2a — vervolgvalidatie
+
+- Run [1162](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46656941571), bron `7006f267266d7166a6a448c25deab4360668d82f`: schone installatie, schema-equivalentie, 2655/2655 databaseregels (inclusief vier WP5.2a-controles), security en API-regressies geslaagd. Beheertools faalden door datasetversie 0187; laptoppakket door de hardgecodeerde 0187-terugdraaitest.
+- D135-aanvulling: oorspronkelijke installatiebaseline 0186 bevroren wegens historische upgradegebonden roosterinserts; documentatiecontrole op `386dc90` geslaagd. Herexport [run 46661353945](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46661353945) op `002e3be197cd8829aa06dc5b7079b675a3aa9930` geslaagd, inclusief tabelinhoud en sequenties. Botcommit `ecc9d7133fcf2ce60849765169b6628ad60dcacd` uitsluitend dataset 0188. Tijdelijke workflow verwijderd.
+- Laptoppakket: historische 0186-installatie en dataset uit de vastgepinde W46-bron in plaats van handmatig terugdraaien van migraties. De fictieve 23-grant situatie wordt expliciet opgebouwd, bestaande inhouds- en herstelcontroles behouden. Nieuwe gerichte regressie op actuele head vereist; geen integrale acceptatieclaim.
+
+## Fase 6.1 — WP5.3, D140 en D141
+
+- WP5-A05/A06/A07. Een expliciete opvolger levert de ontbrekende lotinhoud. Bewijs per deelnemer de exacte oorspronkelijke release, werkvrijgavebaseline en uitgevoerde bevroren CR-inhoud. Weiger een verkeerde, inhoudelijk gewijzigde, onvolledige, incompatibele of verouderde bron. Bewijs een persoonlijk bevestigde toegestane en verboden overgang onder de operationele slotvolgorde.
+- WP5-A09. Gebruik bij vorming exact de aanwezige en voltooide deelnemers. Een vaste grens blijft gelijk. Een regel op batchaantal schaalt met het werkelijke aantal. Een massaregel gebruikt aantoonbaar tijdige metingen in de exacte eenheid uit unieke geldige pogingen. Bewijs ook meting over equivalente releases en latere lottoepassingen. Dubbele deelnemers, vervangen metingen, onbewezen eenheid, onvoltooid werk en herwerkraces moeten aantoonbaar blokkeren.
+- WP5-A07/A12. Bevries toepassingen, bronrevisies, meetbewijs en lotgrenzen vóór registratie. Bewijs actuele persoonlijke scope, exacte poging, identieke replay, afwijzing van afwijkende replay en rollback zonder gedeeltelijke lotvorming. Bescherm de historische data en de poorten 0188 en 0201.
+
+De interne 0226-controle levert deelbewijs voor D141. De operationele criteria staan open. Zie het [uitvoeringsregister](../project/PHASE-6.1.md) en het [WP5-ontwerp](WP5-ROUTE-LOT-MATERIAL.md#wp53--bevroren-batchinhoud-bij-een-d141-overgang-0226).
+
+
+0227: bron- en toepassingsidentiteiten worden als interne kandidaat geprojecteerd onder de bestaande scope en slotvolgorde. De regressies zijn voorbereid, maar nog niet uitgevoerd; het bewijs voor atomair bevriezen en operationele lotpogingen (WP5-A07/A12) blijft open.
+
+
+0228: afgeschermd append-only opslagfundament met controles op exacte lot-/work-request-/vrijgave-/vormingsregistratie-identiteiten en deelnemers. De nieuwe eigenaarfixture en negatieve regressies zijn voorbereid, nog niet uitgevoerd. Dit vervangt geen operationele WP5-A07/A12-acceptatie of bewijs voor autorisatie, replay, rollback, bronactualiteit of concurrent herwerk.
+
+
+0229 (concept): exacte lottoepassingsidentiteit, bronbinding, volgorde en onveranderlijke projectie; identieke capture-replay, negatieve identiteitstoetsen, rechten en rollback. Tien regressies voorbereid. Geen operationeel bewijs voor herhaalde fysieke stappen of lotpogingen; bestaande poorten blijven actief.
+
+
+0230 (concept): exacte onveranderlijke link van lottoepassing, registratie en poging; identieke interne vormingscapture, weigering van onbekende identiteit, afwijkend pogingnummer, dubbele registratie en onbekende/open historie. Veertien nieuwe regressies geslaagd in de gerichte eigenaarfixture (T1, 2940/2940 SQL, zie uitvoeringsregister); geen nieuw operationeel bewijs voor herhaalde processtappen, latere pogingen, herwerk, persoonlijke replay of concurrentie. WP5-A07/A12 en D140 blijven open.
+
+WP5.3 0231–0232 levert lokaal deelbewijs voor atomaire vorming, foutrollback, persoonsbinding, exacte replay en het weigeren van de bestaande ingang bij een expliciet contract. De API-ingang, toepassingsgebonden meting, latere lotpogingen en operationele D140- en concurrencyproeven blijven onderdeel van de open acceptatiecriteria.
+
+### Fase 6.1 — WP5.3, D142
+
+- Bewijs voor WP5-A07/A12 dat nieuwe contractaanvragen de vrijgegeven normprocedure duurzaam vastleggen. Bestaand open werk krijgt alleen na persoonlijk bevestigd, actueel D139-bewijs één overgang. Weiger impliciete routekeuze, ontbrekend bewijs, gewijzigde activering en toegang via de bestaande vormingsingang.
+- Bewijs dat de afzonderlijke ingang persoon, workstation, operator en gebied/product valideert en de vastgelegde vrijgaven, het servermeetvenster en de exacte vormingspoging gebruikt. Toets identieke en afwijkende replay, rollback, gemengde aanvragen en de beperkte rol. Sta runtimegebruik pas toe zodra passende reauthenticatie en alle toepasselijke bevroren voorwaarden aantoonbaar worden afgedwongen.
+- Bewijs voor WP5-A09/A12 dat latere handelingen alleen de exacte bevroren lottoepassing en geldige poging gebruiken. Toets dat generieke registratie, invoer, herwerk of keuring de contractgrens niet omzeilen en dat D140-bronnen en vervangende metingen onder gelijktijdige wijzigingen geldig blijven. 0188 en 0201 blijven van kracht.

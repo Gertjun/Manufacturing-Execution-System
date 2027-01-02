@@ -1,0 +1,566 @@
+{
+  "version": 1,
+  "status": "shadow",
+  "groups": {
+    "DOC": {
+      "commands": [
+        "tests/test_roadmap.sh",
+        "python3 tests/test_diagram_style.py",
+        "python3 tools/roadmap_diagram.py --check"
+      ],
+      "requires": []
+    },
+    "SCHEMA": {
+      "commands": [
+        "python3 tests/test_schema_generation.py",
+        "python3 tests/test_schema_preflight.py",
+        "python3 tools/generate_schema.py --check",
+        "python3 tools/schema_preflight.py",
+        "tests/test_migraties.sh"
+      ],
+      "requires": []
+    },
+    "DB-REGRESSION": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn>"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "API-UNIT": {
+      "commands": [
+        "cd api && npx --no-install tsx --test test/authorization.test.ts test/regelkaart.test.ts"
+      ],
+      "requires": []
+    },
+    "API-INTEGRATION": {
+      "commands": [
+        "cd api && npx --no-install tsx --test test/api.test.ts"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "UI-BUILD": {
+      "commands": [
+        "cd api && npm run typecheck",
+        "cd invoer && npm run build",
+        "cd portaal && npm run build",
+        "python3 tests/test_visual_style.py",
+        "python3 tests/test_left_accents.py",
+        "cd invoer && node e2e/offline-rechten.mjs"
+      ],
+      "requires": []
+    },
+    "UI-E2E": {
+      "commands": [
+        "tests/test_schermen.sh",
+        "node tests/visual-components.mjs",
+        "node tests/portal-navigation.mjs"
+      ],
+      "requires": [
+        "UI-BUILD",
+        "SCHEMA"
+      ]
+    },
+    "TOOLS": {
+      "commands": [
+        "node --test tests/security-tools.test.mjs tests/phase2-source-manifest.test.mjs tests/rotatie.test.mjs",
+        "tests/test_tools.sh",
+        "tests/test_historische_upgrade.sh"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "PACKAGE": {
+      "commands": [
+        "tests/test_laptoppakket.sh"
+      ],
+      "requires": [
+        "UI-BUILD",
+        "SCHEMA"
+      ]
+    },
+    "DIAGRAM": {
+      "commands": [
+        "tests/test_schema_plaatje.sh",
+        "python3 tests/test_diagram_style.py",
+        "node tests/roadmap-render.mjs",
+        "node tests/technical-diagrams-render.mjs"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "CI-POLICY": {
+      "commands": [
+        "node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs",
+        "python3 tests/test_db_group_contract.py",
+        "python3 tests/test_harmonization_check.py",
+        "python3 tools/harmonization_check.py --base <verified-base> --head <verified-head> --output <evidence-dir>"
+      ],
+      "requires": []
+    },
+    "DB-SECURITY": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-security"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "DB-AUTHORIZATION": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-authorization"
+      ],
+      "requires": [
+        "DB-SECURITY"
+      ]
+    },
+    "DB-BATCH-LOT": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-batch-lot"
+      ],
+      "requires": [
+        "DB-AUTHORIZATION"
+      ]
+    },
+    "DB-MASTER-RECIPE": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-master-recipe"
+      ],
+      "requires": [
+        "DB-BATCH-LOT"
+      ]
+    },
+    "DB-RESOURCES": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-resources"
+      ],
+      "requires": [
+        "DB-MASTER-RECIPE"
+      ]
+    },
+    "DB-PLANNING-RELEASE": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-planning-release"
+      ],
+      "requires": [
+        "DB-RESOURCES"
+      ]
+    },
+    "DB-CONTROL-EXECUTION": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-control-execution"
+      ],
+      "requires": [
+        "DB-PLANNING-RELEASE"
+      ]
+    },
+    "CATALOG-AUDIT": {
+      "commands": [
+        "python3 -m unittest discover -s tests -p test_database_catalog.py",
+        "python3 -m unittest discover -s tests -p test_contract_inventory.py",
+        "python3 -m unittest discover -s tests -p test_source_naming_inventory.py",
+        "python3 tools/database_catalog.py --output <evidence-dir>",
+        "Generate OpenAPI with locked API dependencies outside checkout; python3 tools/contract_inventory.py --catalog <catalog-json> --openapi <generated-json> --output <evidence-dir>",
+        "python3 tools/source_naming_inventory.py --output <evidence-dir>"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "exact": [
+        "README.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "DECISIONS.md",
+        "ROADMAP.md",
+        "CHANGELOG.md",
+        "docs/project/WORKFLOW.md",
+        "docs/project/TEST-STRATEGY.md"
+      ],
+      "groups": [
+        "DOC",
+        "CI-POLICY",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "docs/DATABASE.md"
+      ],
+      "groups": [
+        "DOC",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "prefix": [
+        "docs/manuals/"
+      ],
+      "suffix": ".md",
+      "groups": [
+        "DOC"
+      ]
+    },
+    {
+      "prefix": [
+        "docs/mes/"
+      ],
+      "suffix": ".md",
+      "groups": [
+        "DOC",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "docs/PRAKTIJKTESTS.md",
+        "docs/SERVER.md",
+        "tools/pakket/README.md"
+      ],
+      "groups": [
+        "DOC"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_roadmap.sh"
+      ],
+      "groups": [
+        "DOC"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_regels.py"
+      ],
+      "groups": [
+        "DB-REGRESSION",
+        "DB-SECURITY",
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION"
+      ]
+    },
+    {
+      "exact": [
+        "api/test/authorization.test.ts",
+        "api/test/regelkaart.test.ts"
+      ],
+      "groups": [
+        "API-UNIT"
+      ]
+    },
+    {
+      "exact": [
+        "api/test/api.test.ts"
+      ],
+      "groups": [
+        "API-INTEGRATION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_schema_generation.py",
+        "tests/test_schema_preflight.py",
+        "tests/test_migraties.sh"
+      ],
+      "groups": [
+        "SCHEMA"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_tools.sh",
+        "tests/test_historische_upgrade.sh",
+        "tests/security-tools.test.mjs",
+        "tests/phase2-source-manifest.test.mjs",
+        "tests/rotatie.test.mjs"
+      ],
+      "groups": [
+        "TOOLS"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_laptoppakket.sh"
+      ],
+      "groups": [
+        "PACKAGE"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_schema_plaatje.sh",
+        "tests/test_diagram_style.py",
+        "tests/roadmap-render.mjs",
+        "tests/technical-diagrams-render.mjs"
+      ],
+      "groups": [
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "tests/ci-evidence.test.mjs",
+        "tests/test-impact.test.mjs",
+        "tests/test_db_group_contract.py"
+      ],
+      "groups": [
+        "CI-POLICY"
+      ]
+    },
+    {
+      "prefix": [
+        "invoer/e2e/",
+        "portaal/e2e/",
+        "tests/fixtures/"
+      ],
+      "groups": [
+        "UI-E2E"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_schermen.sh",
+        "tests/screen-api-lifecycle.mjs",
+        "tests/screen-formats.mjs",
+        "tests/visual-components.mjs",
+        "tests/portal-navigation.mjs"
+      ],
+      "groups": [
+        "UI-E2E"
+      ]
+    },
+    {
+      "prefix": [
+        "db/"
+      ],
+      "groups": [
+        "SCHEMA",
+        "DB-REGRESSION",
+        "API-INTEGRATION",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE",
+        "DIAGRAM",
+        "DB-SECURITY",
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "prefix": [
+        "api/src/",
+        "invoer/src/",
+        "portaal/src/"
+      ],
+      "groups": [
+        "API-UNIT",
+        "API-INTEGRATION",
+        "UI-BUILD",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "prefix": [
+        "docs/diagrams/"
+      ],
+      "groups": [
+        "DOC",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "docs/mes/fixtures/phase2-source-cases.json"
+      ],
+      "groups": [
+        "TOOLS"
+      ]
+    },
+    {
+      "prefix": [
+        "tools/testdata/",
+        "tools/pakket/"
+      ],
+      "groups": [
+        "SCHEMA",
+        "DB-REGRESSION",
+        "API-INTEGRATION",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE",
+        "DB-SECURITY",
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "exact": [
+        "tools/generate_schema.py",
+        "tools/schema_preflight.py",
+        "tools/schema_plaatje.py"
+      ],
+      "groups": [
+        "SCHEMA",
+        "DB-REGRESSION",
+        "API-INTEGRATION",
+        "TOOLS",
+        "PACKAGE",
+        "DIAGRAM",
+        "DB-SECURITY",
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_security_group.py"
+      ],
+      "groups": [
+        "DB-SECURITY",
+        "DB-REGRESSION",
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_authorization_group.py"
+      ],
+      "groups": [
+        "DB-AUTHORIZATION",
+        "DB-REGRESSION",
+        "DB-BATCH-LOT",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_production_fixture.py"
+      ],
+      "groups": [
+        "DB-BATCH-LOT",
+        "DB-REGRESSION",
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE",
+        "DB-CONTROL-EXECUTION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_stabilization_group.py"
+      ],
+      "groups": [
+        "DB-REGRESSION"
+      ]
+    },
+    {
+      "exact": [
+        "tools/database_catalog.py",
+        "tools/database_integrity.py",
+        "tools/fixture_evidence.py",
+        "tools/routine_dependencies.py",
+        "tools/contract_inventory.py",
+        "tools/naming_inventory.py",
+        "tools/source_naming_inventory.py",
+        "tests/test_database_catalog.py",
+        "tests/test_contract_inventory.py",
+        "tests/test_source_naming_inventory.py",
+        "docs/project/DATABASE-CATALOG.md",
+        "docs/project/durable-contracts.json",
+        "docs/project/dynamic-sql-review.json",
+        "docs/project/fixture-evidence.json",
+        "docs/project/naming-proposals.json",
+        "docs/project/source-naming-proposals.json"
+      ],
+      "groups": [
+        "CATALOG-AUDIT",
+        "CI-POLICY"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_visual_style.py",
+        "tests/test_left_accents.py",
+        "invoer/e2e/offline-rechten.mjs"
+      ],
+      "groups": [
+        "UI-BUILD"
+      ]
+    },
+    {
+      "prefix": [
+        "gedeeld/"
+      ],
+      "groups": [
+        "API-UNIT",
+        "API-INTEGRATION",
+        "UI-BUILD",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "exact": [
+        "api/openapi.json"
+      ],
+      "groups": [
+        "API-INTEGRATION",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "exact": [
+        "tools/harmonization_check.py",
+        "tests/test_harmonization_check.py",
+        "docs/project/harmonization-register.json",
+        "docs/project/HARMONIZATION.md"
+      ],
+      "groups": [
+        "CI-POLICY",
+        "DOC"
+      ]
+    }
+  ],
+  "fallback": "all",
+  "note": "Shadow-only. DB-REGRESSION remains full default. Cumulative SQL labels are development checkpoints, not independent fixtures or acceptance. Historical ordered full runtime labels matched 2834/2834; no automatic skip or new evidence reuse permission. Unknown or invalid diff => all groups. Document/diagram task-PR jobs require explicit labels; no automatic skip permission."
+}

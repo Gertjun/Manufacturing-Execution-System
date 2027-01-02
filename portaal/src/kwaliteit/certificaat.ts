@@ -1,4 +1,5 @@
 // D101: concept raadplegen en historische certificaten herdrukken; geen nieuwe uitgifte.
+import { wordFor } from "../../../gedeeld/notatie";
 import { h, laden, toon, vastHouden } from "../../../gedeeld/ui";
 import { toonGetal } from "../../../gedeeld/markering";
 import { haal } from "../basis";
@@ -24,10 +25,13 @@ function spec(k: Kenmerk) {
   if (k.spec_min !== null) return `≥ ${toonGetal(k.spec_min, k.decimalen)}${e(k)}`;
   return "–";
 }
-function resultaat(k: Kenmerk) {
+function resultaat(k: Kenmerk, isConcept: boolean) {
   if (!k.resultaten.length) return "niet gemeten";
   if (k.resultaten.length === 1) return `${toonGetal(k.resultaten[0].waarde, k.decimalen)}${e(k)}`;
-  return `${toonGetal(k.min!, k.decimalen)} – ${toonGetal(k.max!, k.decimalen)}${e(k)} (gem. ${toonGetal(k.gemiddelde!, k.decimalen)}, ${k.resultaten.length} batches)`;
+  // Only collapse exactly equal source numbers, not values that merely round to the same text.
+  if (isConcept && k.min !== null && k.min === k.max && k.resultaten.every(r => r.waarde === k.min))
+    return `${toonGetal(k.min, k.decimalen)}${e(k)} (${k.resultaten.length} metingen, alle gelijk)`;
+  return `${toonGetal(k.min!, k.decimalen)} – ${toonGetal(k.max!, k.decimalen)}${e(k)} (gem. ${toonGetal(k.gemiddelde!, k.decimalen)}, ${k.resultaten.length} ${wordFor(k.resultaten.length, "batch", "batches")})`;
 }
 
 function document_(c: Inhoud, uit: Uitgegeven | null) {
@@ -39,14 +43,16 @@ function document_(c: Inhoud, uit: Uitgegeven | null) {
     h("dl", { class: "cert-feiten" },
       h("div", {}, h("dt", {}, "Lot"), h("dd", {}, c.lotnummer)),
       h("div", {}, h("dt", {}, "Product"), h("dd", {}, c.producten.join(", ") || "–")),
-      h("div", {}, h("dt", {}, "Batches"), h("dd", {}, c.batches.join(", "))),
+      h("div", {}, h("dt", {}, "Batches"), h("dd", {}, c.batches.join(", ") || "Zonder batches gemaakt")),
       h("div", {}, h("dt", {}, "Gereed op"), h("dd", {}, c.gereed_op ? dt(c.gereed_op) : "nog niet gereed"))),
+    !uit ? h("p", { class: "cert-verklaring" }, c.bedrijf.verklaring) : null,
+    !uit ? h("p", { class: "cert-klein" }, "Een productspecificatie is niet hetzelfde als een procesgrens uit het recept. De getoonde grens kan een actuele referentie zijn als geen vastgelegde specificatie beschikbaar is; de beoordeling hieronder volgt de opgeslagen meetmarkeringen, niet een nieuwe toets aan deze getoonde grenzen. Dit concept is geen vrijgave.") : null,
     h("table", { class: "cert-tabel" },
-      h("thead", {}, h("tr", {}, ["Kenmerk", "Specificatie", "Resultaat", "Voldoet"].map((t) => h("th", { scope: "col" }, t)))),
+      h("thead", {}, h("tr", {}, (uit ? ["Kenmerk", "Specificatie", "Resultaat", "Voldoet"] : ["Kenmerk", "Getoonde grens / specificatie", "Resultaat", "Opgeslagen beoordeling"]).map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", {}, c.kenmerken.map((k) => h("tr", {},
         h("td", {}, h("strong", {}, k.naam), h("span", { class: "cert-klein" }, ` ${k.veld}, ${k.stap}`)),
         h("td", {}, spec(k)),
-        h("td", {}, resultaat(k)),
+        h("td", {}, resultaat(k, !uit)),
         h("td", { class: k.voldoet === false ? "cert-nee" : "" }, k.voldoet === null ? "–" : k.voldoet ? "✓ Ja" : "✗ Nee"))))),
     c.specificaties?.length
       ? h("p", { class: "cert-klein" }, "Getoetst aan: ", c.specificaties.map((x) =>
@@ -55,7 +61,7 @@ function document_(c: Inhoud, uit: Uitgegeven | null) {
     c.grondstoffen.length
       ? h("p", { class: "cert-klein" }, "Grondstofpartijen: ", c.grondstoffen.map((g) => `${g.naam} ${g.partijen.join(", ")}`).join("; "))
       : null,
-    h("p", { class: "cert-verklaring" }, c.bedrijf.verklaring),
+    uit ? h("p", { class: "cert-verklaring" }, c.bedrijf.verklaring) : null,
     h("footer", { class: "cert-voet" },
       uit
         ? h("div", {}, `Uitgegeven door ${uit.door} (Kwaliteit) op ${dt(uit.uitgegeven_op)}.`)
@@ -87,7 +93,7 @@ export async function certificaat(lotnummer: string, nummer?: string) {
       h("div", { class: "knoppen-klein" },
         uit ? h("a", { class: "knop knop-stil", href: `#/kwaliteit/certificaat/${lotnummer}` }, "Concept") : null,
         h("button", { class: "knop", onclick: () => window.print() }, "Afdrukken of pdf"))),
-    !uit ? h("p", { class: "melding-inline geen-print" }, "Alleen-lezen. Nieuwe certificaatuitgifte wacht op de MES-kwaliteitsvrijgave in fase 7.") : null,
+    !uit ? h("p", { class: "melding-inline geen-print" }, "Dit is een concept. Een certificaat uitgeven kan nog niet; dat komt samen met de vrijgave van een lot door Kwaliteit.") : null,
     document_(c, uit),
   );
 }
