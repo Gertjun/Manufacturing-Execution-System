@@ -4,9 +4,9 @@ import { heeftRecht, magInvoer, rechtenOnline, vernieuwRechten } from "./rechten
 import { bevestig, h, laden, melding, nieuweRoute, setDialogGuard, setFailureHandler, toon, vastHouden } from "./ui";
 import { unsavedWork } from "./unsaved";
 import { acties, inloggenGelukt, opStatus, startWachtrij, type Status } from "./wachtrij";
-import { stuur } from "./api";
+import { clearWorkLists, stuur } from "./api";
 import { vergeetConfig } from "./registraties";
-import { loginScherm, pcScherm } from "./schermen/start";
+import { explainNoPerson, loginScherm, pcScherm } from "./schermen/start";
 import { stapScherm, stappenScherm } from "./schermen/werk";
 import { registrationOnlineAgain, registratieScherm } from "./schermen/registratie";
 import { wisWerkpakket } from "./werkpakket";
@@ -16,10 +16,26 @@ import { heeftMeldingen, meldingenScherm, ongelezen, startMeldingen } from "./sc
 import { startScanner, wisScanActie } from "./scan";
 import { hulpScherm, wachtwoordWijzigen } from "./schermen/hulp";
 import { volgNummers } from "../../gedeeld/nummers";
-import { mesMerk, mesVersie, mesGebruiker } from "../../gedeeld/mes-identiteit";
+import { explainPage } from "../../gedeeld/explain";
+import { mesMerk, mesVersie } from "../../gedeeld/mes-identiteit";
+import { accountMenu, messagesLink, updateBar } from "../../gedeeld/topbar";
 
 // ---------- Statusbalk ----------
 let laatsteStatus: Status | null = null;
+
+/** Hetzelfde accountmenu blijft staan zolang dezelfde persoon is ingelogd; een statusverversing sluit het dus niet. */
+let accountFor = "", accountBox: HTMLElement | null = null;
+function account(name: string): HTMLElement {
+  if (!accountBox || accountFor !== `${sessie.token}|${name}`) {
+    accountFor = `${sessie.token}|${name}`;
+    accountBox = accountMenu(name, "balk-eigen-naam", [
+      h("a", { class: "only-narrow", href: "#/hulp" }, "Hulp"),
+      h("a", { href: "../portaal/index.html#/" }, "Alle portalen"),
+      h("a", { href: "#/wachtwoord" }, "Wachtwoord wijzigen"),
+      h("button", { type: "button", class: "only-narrow", onclick: () => void afmelden() }, "Afmelden")]);
+  }
+  return accountBox;
+}
 
 function tekenBalk() {
   const balk = document.getElementById("balk")!;
@@ -46,7 +62,7 @@ function tekenBalk() {
       : s.fout > 0
         ? `${s.fout} geweigerd`
         : !s.verbonden
-          ? s.wacht > 0 ? `Geen verbinding, ${s.wacht} wachten` : "Geen verbinding"
+          ? s.wacht > 0 ? `Geen verbinding, ${s.wacht} nog te versturen` : "Geen verbinding"
           : s.wacht > 0 ? `Versturen (${s.wacht})`
             // #161: centraal bewaard, wacht op beoordeling; geen storing, dus geen rode melding.
             : underReview ? `Verbonden · ${s.beoordeling} ter beoordeling` : "Verbonden";
@@ -56,46 +72,35 @@ function tekenBalk() {
   }
 
   const actief = (r: string) => (route === r || (r === "stappen" && route === "stap") ? "page" : undefined);
-  const naam = () => ingelogd && sessie.operatornaam
-    ? mesGebruiker(sessie.operatornaam, "balk-wie balk-eigen-naam")
-    : null;
-  const meldingenLink = (klasse?: string) => heeftMeldingen()
-    ? h("a", { href: "#/meldingen", class: klasse, "aria-current": actief("meldingen") },
-        "Meldingen", ongelezen() ? h("span", { class: "balk-teller" }, ongelezen()) : null)
-    : null;
+  const unread = () => ongelezen() ? h("span", { class: "balk-teller" }, ongelezen()) : null;
 
   // Breed scherm (pc, tablet, liggende telefoon): alles in de balk bovenaan. Telefoon staand (D64): bovenaan
   // alleen pc, naam en verbinding; de navigatie staat onderaan binnen duimbereik, de rest onder "Meer".
-  const delen: (Node | null)[] = [
-    h("div", { class: "balk-naam" }, mesMerk(), h("span", { class: sessie.pc ? "alleen-breed" : undefined }, "Production Execution"), sessie.pc ? h("span", { class: "balk-pc" }, sessie.pc) : null),
+  const link = (href: string, name: string, key: string, extra = "") => h("a", { class: `bar-link ${extra}`.trim(), href, "aria-current": actief(key) }, name);
+  updateBar(balk, [
+    h("div", { class: "balk-naam" }, mesMerk(), sessie.pc ? h("span", { class: "balk-pc" }, sessie.pc) : null),
+    // 58: de verbindingsstatus staat altijd op dezelfde plek, direct na de pc.
+    verbinding,
+    h("span", { class: "bar-end" }),
     ingelogd
       ? h("nav", { class: "balk-nav alleen-breed", "aria-label": "Hoofdmenu" },
-          h("a", { href: "#/stappen", "aria-current": actief("stappen") }, "Stappen"),
-          h("a", { href: "#/zoek", "aria-current": actief("zoek") }, "Zoeken"),
-          heeftRecht("handover.read") ? h("a", { href: "#/overdracht", "aria-current": actief("overdracht") }, "Overdracht") : null,
-          h("a", { href: "#/hulp", "aria-current": actief("hulp") }, "Hulp"),
-          meldingenLink())
+          link("#/stappen", "Stappen", "stappen"),
+          link("#/zoek", "Zoeken", "zoek"),
+          heeftRecht("handover.read") ? link("#/overdracht", "Overdracht", "overdracht") : null,
+          heeftMeldingen() ? messagesLink(unread(), route === "meldingen") : null,
+          link("#/hulp", "Hulp", "hulp", "only-wide"))
       : null,
-    naam(),
-    // Ploegleiders gebruiken ook de portalen: terug naar de startpagina (D54).
-    ingelogd
-      ? h("a", { class: "balk-wie alleen-breed", href: "../portaal/index.html#/" }, "Portalen")
-      : null,
-    ingelogd
-      ? h("button", { class: "balk-wie alleen-breed", onclick: () => void afmelden() }, "Afmelden")
-      : null,
-    verbinding,
-    h("span", { class: "balk-versie alleen-breed" }, mesVersie()),
-  ];
-  balk.replaceChildren(...(delen.filter(Boolean) as Node[]));
+    ingelogd && sessie.operatornaam ? account(sessie.operatornaam) : null,
+    ingelogd ? h("button", { type: "button", class: "bar-button only-wide", onclick: () => void afmelden() }, "Afmelden") : null,
+  ]);
   tekenOnderbalk(ingelogd ? [
     h("a", { href: "#/stappen", "aria-current": actief("stappen") }, "Stappen"),
     h("a", { href: "#/zoek", "aria-current": actief("zoek") }, "Zoeken"),
     heeftRecht("handover.read") ? h("a", { href: "#/overdracht", "aria-current": actief("overdracht") }, "Overdracht") : null,
-    meldingenLink(),
+    heeftMeldingen() ? h("a", { href: "#/meldingen", "aria-current": actief("meldingen") }, "Meldingen", unread()) : null,
   ] : null, [
     h("a", { href: "#/hulp" }, "Hulp"),
-    h("a", { href: "../portaal/index.html#/" }, "Portalen"),
+    h("a", { href: "../portaal/index.html#/" }, "Alle portalen"),
     h("button", { type: "button", onclick: () => void afmelden() }, "Afmelden"),
     mesVersie(),
   ]);
@@ -165,13 +170,16 @@ function tekenOnderbalk(links: (Node | null)[] | null, meer: (Node | null)[]) {
 
 /** Afmelden; waarschuw als er nog acties wachten (die gaan later mee met de naam van wie ze invoerde). */
 async function afmelden() {
-  const n = (await acties()).filter((a) => a.status === "wacht").length;
+  const waiting = (await acties()).filter((a) => a.status === "wacht"), n = waiting.length;
   if (n > 0 && !(await bevestig(
     "Toch afmelden?",
-    `Er ${n === 1 ? "staat nog 1 actie" : `staan nog ${n} acties`} klaar om te versturen. Ze blijven op deze pc bewaard. Alleen je eigen sessie mag ze versturen; andere of oude registraties vragen gecontroleerde beoordeling. Verwijder de gegevens van de browser niet.`,
-    "Afmelden",
+    h("div", {}, h("p", {}, `Nog niet verstuurd (${n}):`),
+      h("ul", {}, waiting.slice(0, 5).map((a) => h("li", {}, a.omschrijving)), n > 5 ? h("li", {}, `en nog ${n - 5}`) : null),
+      h("p", {}, "Je invoer blijft op deze pc staan. Log later hier weer in om haar te versturen.")),
+    "Toch afmelden", false, "Ingelogd blijven",
   ))) return;
   await wisWerkpakket();
+  await clearWorkLists();
   sessie.afmelden();
   naarStartpagina();
 }
@@ -217,6 +225,9 @@ async function route(rightsFresh = false) {
   nieuweRoute();
   wisScanActie();
   const [, scherm, arg] = location.hash.split("/");
+  explainPage(scherm ?? "", scherm === "wachtrij" ? ["Nog niet verstuurd", "Geweigerd", "Invoer om na te kijken"]
+    : scherm === "stap" ? ["Bezig", "Overnemen", "Klaar om te starten", "Vasthouden", "Herbewerken", "Stilstand"]
+    : scherm === "reg" ? ["Doel en grenzen", "Binnen grenzen", "Buiten tolerantie", "Buiten grens", "Opslaan", "Stap afronden", "Nog niet verstuurd"] : []);
   // Expliciete overstap: nooit op een oude invoersessie terugvallen, ook zonder geldige marker.
   if (scherm === "overstap") {
     sessie.wisInvoersessie();
@@ -241,6 +252,7 @@ async function route(rightsFresh = false) {
     return loginScherm();
   }
   if (sessie.inhoud()?.gedeeld || !sessie.heeftNaam()) {
+    if (!sessie.inhoud()?.gedeeld) explainNoPerson(); // bevinding 1
     sessie.afmelden(); return void (location.hash = "#/login");
   }
   const actueel = vastHouden();
@@ -325,6 +337,14 @@ async function refreshRegistrationRights(connected: boolean) {
   } catch (e) { rightsAskedAt = Date.now() + 60_000; melding((e as Error).message, "fout"); } // geweigerd: niet elke 10 seconden herhalen
   finally { askingRights = false; tekenBalk(); }
 }
+/**
+ * Bevinding 18: een openstaande lijst haalt elke minuut de stand van de server op, als er verbinding is en er niets is gekozen of getypt.
+ * De lijst blijft daarbij staan tot de nieuwe er is.
+ */
+const LIST_REFRESH_MS = 60_000;
+window.setInterval(() => {
+  if (onList() && document.visibilityState === "visible" && laatsteStatus?.verbonden && !unsavedWork() && !screenBelongsToOther()) void refreshList();
+}, LIST_REFRESH_MS);
 const onList = () => location.hash === "#/stappen" || location.hash.startsWith("#/stap/");
 
 window.addEventListener("hashchange", () => { refreshDue = false; void route(); });
@@ -343,6 +363,14 @@ opStatus((s) => {
   if (wasUit || allSent) refreshDue = true;
   if (refreshDue && s.verbonden && !unsavedWork()) void refreshList();
 });
+/** Bevinding 12: de waarschuwing blijft staan zolang dit scherm van een ander is, en opslaan kan zichtbaar niet. */
+function showOtherPersonNotice() {
+  if (document.getElementById("other-person")) return;
+  document.querySelector("#scherm .kop, #scherm h1")?.before(h("p", { id: "other-person", class: "waarschuwing", role: "alert" },
+    "Dit scherm is van wie hiervoor was ingelogd. Opslaan kan niet meer. Schrijf op wat je nog nodig hebt. ",
+    h("button", { type: "button", class: "knop knop-klein", onclick: () => { if (location.hash === "#/stappen") void route(); else location.hash = "#/stappen"; } }, "Naar mijn werk")));
+  document.querySelectorAll<HTMLButtonElement>("#scherm .balk-onder button").forEach((b) => { b.disabled = true; });
+}
 // Bij een expliciete overstap wist route() de oude sessie synchroon vóór achtergrondverwerking.
 void route();
 startWachtrij();
@@ -356,7 +384,9 @@ onLoginElsewhere(() => {
     if (screenBelongsToOther()) toon(h("h1", {}, "Even geduld"), laden());
     return void route();
   }
-  if (screenBelongsToOther()) { tekenBalk(); return melding(otherPersonMessage(), "fout"); }
+  if (screenBelongsToOther()) { tekenBalk(); showOtherPersonNotice(); return melding(otherPersonMessage(), "fout"); }
+  document.getElementById("other-person")?.remove(); // dezelfde persoon is terug
+  document.querySelectorAll<HTMLInputElement>("#scherm input").forEach((i) => i.dispatchEvent(new Event("input")));
   // G-H1-B1-03 (D177): zelfde persoon, nieuwe aanmelding: bevoegdheden opnieuw ophalen zonder het scherm te wissen.
   // Een registratie die zonder verbinding is geopend, volgt meteen (G-H1-B3-01, D179).
   void vernieuwRechten().then(() => { if (rechtenOnline()) { staleSince = null; registrationOnlineAgain(); } })

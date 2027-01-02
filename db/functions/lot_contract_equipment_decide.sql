@@ -1,12 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Eén vaste uitslag per verzoek: gekozen, of geweigerd met reden. De registratierij is het serialisatiepunt: een tweede
--- poging met hetzelfde ID wacht op de eerste en krijgt dezelfde uitslag. Een weigering wegens aanmelding of bevoegdheid
--- is geen uitslag over de keuze en wordt niet bewaard.
-CREATE FUNCTION lot_contract_equipment_decide(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
-    p_exceptions uuid[],p_device_at timestamptz,p_operator uuid,p_pc uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.lot_contract_equipment_decide(p_id uuid, p_reg uuid, p_requirement text, p_equipment_code text, p_exceptions uuid[], p_device_at timestamp with time zone, p_operator uuid, p_pc uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; prev lot_contract_equipment_refusal%ROWTYPE; out_ jsonb; note text; code_ text:='refused';
     missing jsonb:='[]'::jsonb; broken text; other text;
 BEGIN
@@ -21,7 +21,7 @@ BEGIN
     IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
         RAISE EXCEPTION 'Middelen kiezen kan alleen in een lotstap volgens het lotcontract' USING ERRCODE='55000';
     END IF;
-    IF EXISTS (SELECT 1 FROM stapregistratie r JOIN batch b ON b.lot_id=r.lot_id WHERE r.id=p_reg
+    IF EXISTS (SELECT 1 FROM stapregistratie r CROSS JOIN LATERAL lot_scope_products(r.lot_id) b WHERE r.id=p_reg
                AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
     END IF;
@@ -65,7 +65,7 @@ BEGIN
     INSERT INTO lot_contract_equipment_refusal(id,registration_id,requirement_code,equipment_code,requested_by,operator_id,pc_id,reason_code,reason)
     VALUES (p_id,p_reg,p_requirement,p_equipment_code,actor,p_operator,p_pc,code_,note);
     RETURN jsonb_build_object('status','refused','id',p_id,'reason_code',code_,'reason',note,'missing_exceptions',missing);
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION lot_contract_equipment_decide(uuid,uuid,text,text,uuid[],timestamptz,uuid,uuid) FROM PUBLIC;
 COMMENT ON FUNCTION lot_contract_equipment_decide(uuid,uuid,text,text,uuid[],timestamptz,uuid,uuid) IS

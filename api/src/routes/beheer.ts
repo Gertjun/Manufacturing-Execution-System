@@ -798,6 +798,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["beheer"],
         description:
           "Stand van de server: applicatie- en schemaversie, database, laatste back-up en hersteltest, en waarschuwingen (back-up ouder dan 2 uur of mislukt, hersteltest ouder dan 35 dagen of mislukt).",
+        querystring: Type.Object({ brief: Type.Optional(Type.Boolean({ description: "Zonder de testaccounts; die controle duurt een paar seconden (sinds D209)" })) }),
         response: {
           200: Type.Object({
             versie: Type.String(),
@@ -817,7 +818,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         },
       },
     },
-    async () => {
+    async (req) => {
       const [db] = await lees<{ naam: string; grootte_bytes: number; postgres: string }>(
         app.db,
         "SELECT current_database() AS naam, pg_database_size(current_database())::float8 AS grootte_bytes, current_setting('server_version') AS postgres",
@@ -828,7 +829,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       );
       const recent = await lees<Record<string, unknown> & { soort: string; gelukt: boolean; klaar_op: Date }>(
         app.db,
-        "SELECT soort, gestart_op, klaar_op, gelukt, bestand, grootte_bytes::float8 AS grootte_bytes, versie, melding FROM onderhoud_log ORDER BY klaar_op DESC, id DESC LIMIT 15",
+        "SELECT soort, gestart_op, klaar_op, gelukt, bestand, grootte_bytes::float8 AS grootte_bytes, versie, melding FROM onderhoud_log WHERE removed_at IS NULL ORDER BY klaar_op DESC, id DESC LIMIT 15",
       );
       const [laatsteBackup] = await lees<{ gelukt: boolean; klaar_op: Date }>(
         app.db,
@@ -871,7 +872,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           WHERE uitkomst <> 'gelukt' AND op > now() - interval '24 hours'`,
       );
       // Testaccounts met wachtwoord "demo" horen niet in een echte installatie (D28).
-      const demo = await lees<{ gebruikersnaam: string }>(
+      const demo = req.query.brief ? [] : await lees<{ gebruikersnaam: string }>(
         app.db,
         "SELECT gebruikersnaam FROM demo_account_names($1)",
         [TESTACCOUNTS.map(([n]) => n)],

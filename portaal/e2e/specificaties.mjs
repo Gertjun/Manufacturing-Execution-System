@@ -57,7 +57,7 @@ try {
   check("PRD-C: drie keuringsstappen in de volgorde van de route",
     (await page.locator(".spec-stap h2").allInnerTexts()).join(",") === "TK1 Tussenkeuring 1,TK2 Tussenkeuring 2,EK Eindkeuring");
   const tk1 = page.locator(".spec-stap", { has: page.getByRole("heading", { name: "TK1 Tussenkeuring 1" }) });
-  check("Geldige versie 1 met de grenzen", (await tk1.innerText()).includes("versie 1") && (await tk1.locator("tr", { hasText: "TK1.1" }).innerText()).includes("≤ 4"));
+  check("Geldige versie 1 met de grenzen", (await tk1.innerText()).includes("versie 1") && (await tk1.locator("tr", { hasText: "TK1.1" }).innerText()).includes("maximaal 4"));
   await page.getByText("Alleen-lezen: bestaande specificaties en versies blijven raadpleegbaar.",{exact:false}).waitFor();
   check("Geen nieuwe versie of vaststelling via scherm", await page.getByRole("button",{name:/Nieuwe versie|vaststellen/i}).count() === 0);
   const token = await page.evaluate(() => localStorage.getItem("portaal.token"));
@@ -79,6 +79,32 @@ try {
   await page.locator(".leeg", { hasText: "geen keuringsstappen" }).waitFor();
   check("PRD-A zonder keuringsstappen: uitleg waar je ze toevoegt", true);
 
+  console.log("\nWachttijd per product en keuring (D205)");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await inloggen("mes.quality");
+  await page.locator(".startpagina").waitFor();
+  await page.goto(`${BASIS}/portaal/#/kwaliteit/wachttijden`);
+  const waitRow = page.locator("tr", { hasText: "PRD-C" }).filter({ hasText: "TK1" });
+  await waitRow.waitFor();
+  check("Zonder besluitrecht: wel lezen, geen knop", (await waitRow.innerText()).includes("1 uur") && await page.getByRole("button", { name: /^Wachttijd wijzigen/ }).count() === 0);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await inloggen("mes.quality.approver");
+  await page.locator(".startpagina").waitFor();
+  await page.goto(`${BASIS}/portaal/#/kwaliteit/wachttijden`);
+  await page.getByRole("button", { name: "Wachttijd wijzigen voor PRD-C TK1" }).click();
+  await dialoog().getByLabel("Te laat na").fill("2");
+  await dialoog().getByLabel("Eenheid").selectOption("hours");
+  await dialoog().getByRole("button", { name: "Opslaan" }).click();
+  await waitRow.filter({ hasText: "2 uur" }).waitFor();
+  check("Tijd gewijzigd voor alleen deze keuring", (await page.locator("tr", { hasText: "PRD-C" }).filter({ hasText: "TK2" }).innerText()).includes("1 uur"));
+  await shot("03-wachttijd");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await inloggen("kwaliteit1");
+  await page.locator(".startpagina").waitFor();
+
   console.log("\nTussenkeuring op de lab-pc (invoerscherm)");
   // Een nieuwe batch van PRD-C door PS1–PS3, met gewone fictieve waarden; daarna staat hij klaar voor TK1.
   const stap = "TK1", nr = `B-2026-9${String(Date.now()).slice(-3)}`;  // nieuw nummer, ook bij een tweede run op dezelfde data
@@ -99,6 +125,17 @@ try {
       END LOOP;
     END $$`);
   check("Er staat een batch klaar voor TK1", (await q("SELECT nummer FROM fabriek.werkvoorraad('TK1') WHERE nummer = $1", [nr])).length === 1);
+  // D205: ook een keuring die klaarstaat en nog niet is gestart, wordt te laat; hier na 2 uur.
+  let shifted = 0;
+  const late = async (minutes) => {
+    await q(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE fabriek.stapregistratie SET afgerond_op = afgerond_op - interval '${minutes - shifted} minutes', gestart_op = gestart_op - interval '${minutes - shifted} minutes'
+      WHERE batch_id = (SELECT id FROM fabriek.batch WHERE batchnummer = '${nr}'); END $$`);
+    shifted = minutes;
+    await q("SELECT fabriek.quality_notifications_refresh()");
+    return (await q("SELECT tekst FROM fabriek.melding WHERE soort = 'meting_te_laat' AND batchnummer = $1", [nr])).map((r) => r.tekst);
+  };
+  const early = await late(100), overdue = await late(121);
+  check("Wachtende keuring te laat na de ingestelde 2 uur, niet na 1 uur", early.length === 0 && overdue.length === 1 && overdue[0].includes("meer dan 2 uur"), JSON.stringify([early, overdue]));
   await page.goto(`${BASIS}/portaal/#/`);
   await page.locator(".starttegel-invoer").click();
   const pc = page.getByRole("button", { name: /^PC-20/ });

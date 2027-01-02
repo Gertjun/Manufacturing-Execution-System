@@ -40,6 +40,11 @@ if [ "$PLATFORM" = "windows" ]; then
 else
   (cd "$DOEL/server" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
 fi
+# Bevinding 1: alleen wat de server nodig heeft. Tests, voorbeelden, typebeschrijvingen en bronkaarten van anderen hebben de
+# langste bestandsnamen en worden nooit gebruikt; licenties blijven.
+find "$DOEL/server/node_modules" -depth -type d \( -name test -o -name tests -o -name __tests__ -o -name benchmark -o -name benchmarks -o -name bench \
+  -o -name example -o -name examples -o -name .github \) -exec rm -rf {} +
+find "$DOEL/server/node_modules" -type f \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.map" \) -delete
 cp -r "$ROOT/invoer/dist" "$DOEL/web/invoer"
 cp -r "$ROOT/portaal/dist" "$DOEL/web/portaal"
 cp "$ROOT/db/schema.sql" "$ROOT/db/seed_config.sql" "$ROOT/db/seed_accounts_demo.sql" "$ROOT/tools/pakket/testdata.sql" "$ROOT/tools/pakket/naar_nu.sql" "$DOEL/db/"
@@ -98,6 +103,8 @@ case "$PLATFORM" in
   *) echo "Onbekend platform: $PLATFORM"; exit 1 ;;
 esac
 
+# Bevinding 1: de starter vergelijkt deze lijst met de map, zodat half uitpakken meteen een duidelijke melding geeft.
+(cd "$DOEL" && find . -type f ! -name inhoud.txt | sed 's|^\./||' | LC_ALL=C sort > inhoud.txt)
 echo "Laptoppakket ($PLATFORM) klaar in $DOEL"
 if command -v zip >/dev/null; then
   Z="$(cd "$(dirname "$DOEL")" && pwd)/batch-gui-laptop-$V-$PLATFORM.zip"

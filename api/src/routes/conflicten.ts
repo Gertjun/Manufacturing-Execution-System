@@ -48,8 +48,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           CROSS JOIN LATERAL (SELECT CASE WHEN EXISTS (SELECT 1 FROM veld v WHERE v.id=c.veld_id AND v.gemeten_door='kwaliteit')
             THEN 'inspection.decide' ELSE 'execution.correct' END AS permission) p
           WHERE authorization_permits($1,p.permission,NULL,r.product_id,NULL)
-            AND (r.lot_id IS NULL OR NOT EXISTS (SELECT 1 FROM batch lb WHERE lb.lot_id=r.lot_id
-              AND NOT authorization_permits($1,p.permission,NULL,lb.product_id,NULL)))
+            AND (r.lot_id IS NULL OR NOT EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) lb
+              WHERE NOT authorization_permits($1,p.permission,NULL,lb.product_id,NULL)))
           ORDER BY c.ontvangen_op`, [req.user.sub],
       )) as never;
     },

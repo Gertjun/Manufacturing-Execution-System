@@ -102,7 +102,7 @@ const LEES = ["execution.read","inspection.read","engineering.execution.read","a
 const UITVOER = ["execution.start","execution.record","execution.complete","execution.correct","inspection.start","inspection.record","inspection.decide"];
 export const magInvoer = () => !!rechten()?.personal && !!rechten()?.linkedPerson &&
   heeftRecht(...LEES) && heeftProductRecht(...UITVOER);
-export const magMeldingen = () => !!rechten()?.personal && heeftRecht("analysis.execution.read","execution.correct","inspection.decide","planning.manage","operations.rework.order");
+export const magMeldingen = () => !!rechten()?.personal && heeftProductRecht("execution.correct","inspection.decide","inspection.record","planning.manage","operations.rework.order","recipe.draft.manage");
 export const magNalevering = () => !!rechten()?.personal && heeftRecht("execution.correct");
 export const magEtiketten = () => !!rechten()?.personal && heeftRecht(...LEES);
 export const magDisplay = () => rechten()?.personal === false && heeftRecht("display.downtime.read");
@@ -137,16 +137,16 @@ export const magProductregelkaarten = () => !!rechten()?.personal && heeftProduc
 export const magMiddelstilstand = () => !!rechten()?.personal && heeftRecht("downtime.read","maintenance.downtime.read");
 export const PORTALEN: Portaal[] = [
   { id: "maintenance", naam: "Maintenance", klaar: true, onderdelen: [
-    { pad: "middelen", naam: "Middelenbeheer", toegestaan: magMiddelenbeheer },
+    { pad: "middelkaart", naam: "Middelen en status", toegestaan: () => magMiddelenbeheer() || magMiddelenstatus() },
+    { pad: "middelstilstand", naam: "Stilstand van middelen", toegestaan: magMiddelstilstand },
+    { pad: "middelen", naam: "Middelen beheren", toegestaan: magMiddelenbeheer },
     { pad: "capaciteiten", naam: "Eigenschappen en capaciteit", toegestaan: magMiddelenbeheer },
-    { pad: "status", naam: "Technische middelenstatus", toegestaan: magMiddelenstatus },
-    { pad: "werkstations", naam: "Werkstationkoppelingen", toegestaan: magWerkstationbeheer },
-    { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: magMiddelstilstand },
+    { pad: "werkstations", naam: "Pc's bij middelen", toegestaan: magWerkstationbeheer },
   ]},
   { id: "engineering", naam: "Process Engineering", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Overzicht", toegestaan: () => magMateriaalstamdata() || magReceptconcept() || magReceptbeoordeling() },
-    { pad: "materialen", naam: "Materiaalstamgegevens", toegestaan: magMateriaalstamdata },
-    { pad: "eenheden", naam: "Eenhedencatalogus", toegestaan: magMateriaalstamdata },
+    { pad: "materialen", naam: "Materialen", toegestaan: magMateriaalstamdata },
+    { pad: "eenheden", naam: "Eenheden", toegestaan: magMateriaalstamdata },
     { pad: "recepten", naam: "Master Recipes", toegestaan: magReceptconcept },
     { pad: "beoordelingen", naam: "Receptbeoordelingen", toegestaan: magReceptbeoordeling },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.engineering") },
@@ -155,13 +155,16 @@ export const PORTALEN: Portaal[] = [
   { id: "kwaliteit", naam: "Kwaliteit", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Overzicht", toegestaan: kwaliteitLees },
     { pad: "beoordelen", naam: "Te beoordelen", toegestaan: () => heeftRecht("inspection.read"), teller: async () => {
-      const [a,b] = await Promise.all([haal<unknown[]>("/analyse/te-beoordelen"),haal<unknown[]>("/keuringen")]); return a.length+b.length;
+      // 30: een batch in beoordeling met een open keuring telt één keer.
+      const [a,b] = await Promise.all([haal<{ batchnummer: string }[]>("/analyse/te-beoordelen"),haal<{ nummer: string }[]>("/keuringen")]);
+      return new Set([...a.map((x) => x.batchnummer), ...b.map((x) => x.nummer)]).size;
     } },
     { pad: "lotpaspoort", naam: "Lotpaspoort", toegestaan: kwaliteitLees },
     { pad: "grondstoffen", naam: "Grondstoffen terugzoeken", toegestaan: kwaliteitLees },
     { pad: "regelkaarten", naam: "Productregelkaarten", toegestaan: magProductregelkaarten },
     { pad: "afwijkingen", naam: "Afwijkingen", toegestaan: kwaliteitLees },
     { pad: "herbewerkingen", naam: "Herbewerkingen en afkeur", toegestaan: () => lees() && heeftRecht("inspection.read","operations.rework.order") },
+    { pad: "wachttijden", naam: "Wachttijd keuringen", toegestaan: () => !!rechten()?.personal && kwaliteitLees() },
     { pad: "specificaties", naam: "Historische specificaties", toegestaan: kwaliteitLees },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.quality") },
   ]},
@@ -170,27 +173,26 @@ export const PORTALEN: Portaal[] = [
     { pad: "doorlooptijden", naam: "Doorlooptijden", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "week", naam: "Productie per week", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "correcties", naam: "Correcties", toegestaan: () => heeftRecht("execution.correct","analysis.execution.read") },
-    { pad: "offline-invoer", naam: "Invoer ter beoordeling", toegestaan: () => heeftRecht("execution.correct") },
+    { pad: "offline-invoer", naam: "Invoer om na te kijken", toegestaan: () => heeftRecht("execution.correct") },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.request") },
     { pad: "uitvoering", naam: "Batchuitvoering", toegestaan: () => !!rechten()?.personal && heeftProductRecht("execution.hold") },
     { pad: "overdracht", naam: "Ploegoverdracht", toegestaan: () => heeftRecht("handover.read") },
     { pad: "stilstand", naam: "Stilstand", toegestaan: () => lees() && heeftRecht("downtime.read","maintenance.downtime.read") },
-    { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: () => lees() && magMiddelstilstand() },
+    { pad: "middelstilstand", naam: "Stilstand van middelen", toegestaan: () => lees() && magMiddelstilstand() },
   ]},
   { id: "planning", naam: "Planning", klaar: true, onderdelen: [
     { pad: "week", naam: "Weekplanning", toegestaan: planningLees },
     { pad: "dag", naam: "Stappen plannen", toegestaan: planningLees },
     { pad: "overzicht", naam: "Dagoverzicht", toegestaan: planningLees },
     { pad: "route", naam: "Batchroute", toegestaan: planningLees },
-    { pad: "lots", naam: "Lotvoorstellen", toegestaan: planningLees, teller: async () => (await haal<unknown[]>("/planning/lotvoorstellen")).length },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
-    { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen },
+    { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees },
     { pad: "werkvrijgave", naam: "Productieorders en werkuitgifte", toegestaan: magWerkplanning },
   ]},
   { id: "beheer", naam: "Beheer", klaar: true, onderdelen: [
     { pad: "stappen", naam: "Stappen en velden", toegestaan: () => lees() && heeftRecht("process.parameter.manage") },
     { pad: "accounts", naam: "Accounts", toegestaan: () => heeftRecht("account.read") },
-    { pad: "scopemapping", naam: "Scopemapping middelen", toegestaan: magScopemapping },
+    { pad: "scopemapping", naam: "Rechten per gebied en middel", toegestaan: magScopemapping },
     { pad: "operators", naam: "Personeel", toegestaan: () => heeftRecht("personnel.read") },
     { pad: "grondstoffen", naam: "Grondstoffen", toegestaan: () => heeftRecht("material.definition.manage") },
     { pad: "ploegen", naam: "Diensten en ploegen", toegestaan: () => heeftRecht("shift.manage") },
@@ -201,14 +203,23 @@ export const PORTALEN: Portaal[] = [
     { pad: "server", naam: "Server", toegestaan: () => heeftRecht("system.read") },
   ]},
 ];
+// 66: waar elk portaal voor is, in gewone woorden.
+const PORTAL_PURPOSE: Record<string, string> = {
+  maintenance: "Middelen, hun status en capaciteit, en stilstand.",
+  engineering: "Recepten, materialen en eenheden beheren en laten beoordelen.",
+  kwaliteit: "Keuren, afwijkingen bekijken en alles over een lot terugvinden.",
+  productie: "Zien wat er loopt, batches vasthouden en invoer nakijken.",
+  planning: "Productieorders, lots en batches plannen en werk uitgeven.",
+  beheer: "Accounts, personeel, pc's, stappen en de server.",
+};
 // Eén register voor startpagina en navigatie. Interne routes blijven afzonderlijk bewaakt.
 const BESTEMMINGEN: Bestemming[] = [
   { id: "invoer", naam: "Production Execution", klaar: true, onderdelen: [],
-    uitleg: "Persoonlijke productie-invoer en keuringen.", href: "../invoer/index.html#/overstap", toegestaan: magInvoer },
+    uitleg: "Stappen starten, meten en afronden, en keuringen.", href: "../invoer/index.html#/overstap", toegestaan: magInvoer },
   ...PORTALEN.map(p => ({ ...p, href: "#/"+p.id,
-    uitleg: "Beschikbare functies volgens je actuele MES-bevoegdheden.", toegestaan: () => zichtbareOnderdelen(p).length > 0 })),
+    uitleg: PORTAL_PURPOSE[p.id] ?? "", toegestaan: () => zichtbareOnderdelen(p).length > 0 })),
   { id: "nainvoeren", naam: "Nainvoeren (papier)", klaar: true, onderdelen: [],
-    uitleg: "Gecontroleerde papieren nalevering.", href: "#/nainvoeren", toegestaan: magNalevering },
+    uitleg: "Stappen die op papier zijn bijgehouden alsnog invoeren.", href: "#/nainvoeren", toegestaan: magNalevering },
   { id: "wandscherm", naam: "Stilstanddisplay", klaar: true, onderdelen: [],
     uitleg: "Beperkt uitleesscherm voor actieve stilstand.", href: "#/wandscherm", toegestaan: magDisplay },
 ];

@@ -1,3 +1,4 @@
+import { withWorkContext } from "./work-context.js";
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
@@ -22,7 +23,7 @@ interface ControlRecipeProjectie { occurrence?: { element_code: string; element_
   equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean;
   equipment_options?: { requirement_code: string; element_code: string; description: string; required_count: number;
     chosen: { equipment_code: string; equipment_name: string }[];
-    candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] }
+    candidates: { equipment_code: string; equipment_name: string; problem: string | null; planned?: boolean }[] }[] }
 
 /** Geschiedenis van een batch of lot: per registratie de receptfase, het voorkomen en de poging binnen die fase (D175). */
 export async function withRecipePhases<T extends object>(db: Db, registrations: T[]): Promise<T[]> {
@@ -50,7 +51,7 @@ export async function registratieDetail(db: Db, id: string) {
               'gecorrigeerd', w.vervangt_waarde_id IS NOT NULL, 'ingevoerd_op', w.ingevoerd_op) END AS waarde
        FROM stapregistratie r
        JOIN veld v ON v.processtap_id = r.processtap_id
-       CROSS JOIN LATERAL grenzen_van(v.id, r.product_id) g
+       CROSS JOIN LATERAL registration_field_limits(r.id, v.id) g -- D185: nooit stil de algemene stapgrens bij een recept
        LEFT JOIN waarde_actueel w ON w.stapregistratie_id = r.id AND w.veld_id = v.id
       WHERE r.id = $1 AND (v.actief OR w.id IS NOT NULL)
       ORDER BY v.volgnummer`,
@@ -123,6 +124,8 @@ export async function registratieDetail(db: Db, id: string) {
       }
     }
   }
+  const holdReason = projectie?.held ? (await lees<{ reason: string | null }>(db, "SELECT execution_hold_reason($1) AS reason",
+    [(reg as { batchnummer?: string | null }).batchnummer ?? (reg as { lotnummer?: string | null }).lotnummer]))[0]?.reason : null;
   const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
     // D151: bij een herhaalde lotstap ook het hoeveelste voorkomen; anders zoals voorheen.
     receptfase: projectie.occurrence ? { element_code: projectie.occurrence.element_code, element_name: projectie.occurrence.element_name,
@@ -136,13 +139,34 @@ export async function registratieDetail(db: Db, id: string) {
       omschrijving: q.description, aantal: q.required_count, gekozen: q.chosen.map(c => c.equipment_code),
       ...(gemeld.some(g => g.eis === q.requirement_code)
         ? { gemeld: gemeld.filter(g => g.eis === q.requirement_code).map(({ middel, status, reden, gemeld_op }) => ({ middel, status, reden, gemeld_op })) } : {}),
-      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem })) })) } : {}),
+      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem, ...(c.planned ? { gepland: true } : {}) })) })) } : {}),
     vastgehouden: projectie.held ?? false,
+    ...(holdReason ? { hold_reason: holdReason } : {}),
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
     ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
       richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;
+  // D192/D193: toelichtingen bij afwijkingen en een gemelde tikfout die nog op een beoordeling wacht.
+  const review = await lees<{ code: string; notes: object[]; correction: object | null }>(db,
+    "SELECT v.code, m.notes, m.correction FROM measurement_review(ARRAY[$1]::uuid[]) m JOIN veld v ON v.id = m.field_id", [id]);
+  for (const v of velden as Record<string, unknown>[]) {
+    const m = review.find((x) => x.code === v.code);
+    if (m?.notes.length) v.notes = m.notes;
+    if (m?.correction) v.correction = m.correction;
+  }
   const [notice] = await lees<{ changes: object[] | null }>(db, "SELECT lot_start_context_open($1) AS changes", [id]);
-  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
+  const [context] = await withWorkContext(db, [reg as { batchnummer?: string | null; lotnummer?: string | null }], (r) => r.batchnummer ?? r.lotnummer);
+  return { ...context, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
+}
+
+/** De waarde in het verzoek hoort bij de registratie en het veld in het adres. */
+async function valueOfField(tx: Tx, registration: string, field: string, value: string) {
+  const { rows } = await tx.query("SELECT 1 FROM waarde w JOIN veld v ON v.id = w.veld_id WHERE w.id = $1 AND w.stapregistratie_id = $2 AND v.code = $3", [value, registration, field]);
+  if (!rows[0]) throw niet("Meting");
+}
+/** De melding hoort bij de registratie in het adres. */
+async function correctionOfRegistration(tx: Tx, registration: string, correction: string) {
+  const { rows } = await tx.query("SELECT 1 FROM measurement_correction_belongs($1,$2) b WHERE b", [correction, registration]);
+  if (!rows[0]) throw niet("Melding");
 }
 
 /** Open conflicten met wat er nu staat en wat er als tweede binnenkwam (#85, D75). */
@@ -248,7 +272,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
       const checkExpectation = async (tx: Tx, registration: string) => {
         if (expected_attempt !== undefined) await tx.query("SELECT execution_start_expectation_check($1,$2,$3)", [registration, expected_attempt, expected_rework_id]);
       };
-      let opnieuw = false;
+      let opnieuw = false, permitted = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
         if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
         let batchId: string | null = null;
@@ -266,10 +290,11 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
         if (!st) throw niet("Processtap");
         const { rows: [target] } = await tx.query<{ product_id: string | null }>(
           batchId ? "SELECT product_id FROM batch WHERE id=$1" :
-            "SELECT CASE WHEN count(*)=count(product_id) AND count(DISTINCT product_id)=1 THEN (array_agg(product_id))[1] ELSE NULL END AS product_id FROM batch WHERE lot_id=$1",
+            "SELECT CASE WHEN count(*)=count(product_id) AND count(DISTINCT product_id)=1 THEN (array_agg(product_id))[1] ELSE NULL END AS product_id FROM lot_scope_products($1)",
           [batchId ?? lotId]);
         const permission = st.soort === "keuring" ? "inspection.start" : "execution.start";
         await requireTransactionPermission(tx, req.user.sub, permission, { product: target?.product_id ?? undefined });
+        permitted = true;
         if (id) {
           const { rows: [existing] } = await tx.query("SELECT r.batch_id,r.lot_id,s.code FROM stapregistratie r JOIN processtap s ON s.id=r.processtap_id WHERE r.id=$1", [id]);
           if (existing) {
@@ -304,6 +329,16 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
         // G-H1-B1-01 (D177): de start blijft staan; verschillen met wat de medewerker zag, worden een melding op de registratie.
         if (weighing_basis?.length) await tx.query("SELECT lot_start_context_compare($1,$2::uuid[])", [rows[0].id, weighing_basis]);
         return rows[0].id as string;
+      }).catch(async (error: { code?: string }) => {
+        // Hertest W66: was een collega net eerder, zeg dan wie; "laad opnieuw" helpt de operator niet. Status 409 blijft gelijk (D18).
+        if (error?.code !== "40001" || !permitted) throw error;
+        const [other] = await lees<{ step: string; person: string }>(app.db,
+          `SELECT s.naam AS step, o.naam AS person FROM stapregistratie r JOIN processtap s ON s.id=r.processtap_id JOIN operator o ON o.id=r.operator_id
+             LEFT JOIN batch b ON b.id=r.batch_id LEFT JOIN lot l ON l.id=r.lot_id
+            WHERE s.code=$1 AND r.status='open' AND ($2::text IS NULL OR b.batchnummer=$2) AND ($3::text IS NULL OR l.lotnummer=$3)
+            ORDER BY r.gestart_op DESC LIMIT 1`, [stapcode, batchnummer ?? null, lotnummer ?? null]);
+        if (!other) throw error;
+        throw new ApiFout(409, `${other.person} is al bezig met ${other.step} van ${batchnummer ?? lotnummer}`);
       });
       return reply.status(opnieuw ? 200 : 201).send((await registratieDetail(app.db, nieuwId)) as never);
     },
@@ -565,6 +600,73 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
       if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
       if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
       return r as never;
+    },
+  );
+
+  // D193: vrijwillige toelichting bij een waarde buiten de grens. Verandert niets aan de meting of de beoordeling.
+  app.post(
+    "/:id/waarden/:veldcode/toelichting",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Toelichting bij een afwijkende waarde (D193)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), veldcode: Type.String() }),
+      body: Type.Object({ id: Type.String({ format: "uuid" }), waarde_id: Type.String({ format: "uuid" }), tekst: Type.String({ minLength: 3, maxLength: 500 }) }, { additionalProperties: false }),
+      response: { 200: RegistratieDetail } } },
+    async (req) => {
+      await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await valueOfField(tx, req.params.id, req.params.veldcode, req.body.waarde_id);
+        await tx.query("SELECT measurement_note_add($1,$2,$3)", [req.body.id, req.body.waarde_id, req.body.tekst]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // D192: een tikfout in een meting van Kwaliteit melden. De waarde verandert pas als iemand anders de melding goedkeurt.
+  app.post(
+    "/:id/waarden/:veldcode/tikfout",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Tikfout in een kwaliteitsmeting melden (D192)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), veldcode: Type.String() }),
+      body: Type.Object({ id: Type.String({ format: "uuid" }), waarde_id: Type.String({ format: "uuid" }), setting: Type.Optional(NulGetal()), gemeten: Type.Number(),
+        reden: Type.String({ minLength: 3, maxLength: 500 }) }, { additionalProperties: false }),
+      response: { 200: RegistratieDetail } } },
+    async (req) => {
+      const { pcId } = await invoerContext(app.db, req);
+      await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await valueOfField(tx, req.params.id, req.params.veldcode, req.body.waarde_id);
+        await tx.query("SELECT measurement_correction_report($1,$2,$3,$4,$5,$6)",
+          [req.body.id, req.body.waarde_id, req.body.setting ?? null, req.body.gemeten, req.body.reden, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  app.post(
+    "/:id/tikfouten/:melding/besluit",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Gemelde tikfout goedkeuren of afwijzen, door iemand anders en met wachtwoord (D192)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), melding: Type.String({ format: "uuid" }) }),
+      body: Type.Object({ besluit: Type.Union([Type.Literal("goedkeuren"), Type.Literal("afwijzen")]), reden: Type.Optional(Type.String({ maxLength: 500 })),
+        wachtwoord: Type.String({ minLength: 1, maxLength: 200 }) }, { additionalProperties: false }),
+      response: { 200: RegistratieDetail, 403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) } } },
+    async (req, reply) => {
+      const outcome = await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await correctionOfRegistration(tx, req.params.id, req.params.melding);
+        return (await tx.query("SELECT measurement_correction_decide($1,$2,$3,$4) AS outcome",
+          [req.params.melding, req.body.besluit === "goedkeuren" ? "accepted" : "rejected", req.body.reden ?? null, req.body.wachtwoord])).rows[0].outcome as string;
+      });
+      if (outcome === "denied") return reply.status(403).send({ fout: "De melding is niet beoordeeld: controleer je wachtwoord" } as never);
+      if (outcome === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  app.post(
+    "/:id/tikfouten/:melding/intrekken",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Eigen melding van een tikfout intrekken (D192)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), melding: Type.String({ format: "uuid" }) }), response: { 200: RegistratieDetail } } },
+    async (req) => {
+      await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await correctionOfRegistration(tx, req.params.id, req.params.melding);
+        await tx.query("SELECT measurement_correction_withdraw($1)", [req.params.melding]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
     },
   );
 

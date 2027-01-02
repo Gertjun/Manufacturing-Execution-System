@@ -11,12 +11,12 @@ Gedeeld hoofdstuk voor alle handleidingen.
 
 ## Bevestigen met je wachtwoord
 
-Belangrijke besluiten vragen je wachtwoord opnieuw ("Je wachtwoord (bevestiging)"): formeel indienen, beoordelen, vrijgeven, werkvrijgave, intrekken, annuleren, vasthouden, een wijziging van een gestarte Control Recipe aanvragen of goedkeuren, en de goedkeuring van een afwijkend lot.
+Belangrijke besluiten vragen je wachtwoord opnieuw ("Je wachtwoord (bevestiging)"): formeel indienen, beoordelen, vrijgeven, werkuitgifte, intrekken, annuleren, vasthouden, een wijziging van een gestarte Control Recipe aanvragen of goedkeuren, en de goedkeuring van een afwijkend lot.
 
 | Melding | Betekenis | Wat te doen |
 |---|---|---|
-| Wachtwoordbevestiging geweigerd | Verkeerd wachtwoord; er is niets vastgelegd | Opnieuw, met je eigen wachtwoord |
-| Wachtwoordbevestiging tijdelijk geblokkeerd | Te vaak verkeerd | Even wachten |
+| Het wachtwoord klopt niet | Verkeerd wachtwoord; er is niets vastgelegd | Opnieuw, met je eigen wachtwoord |
+| Te vaak een verkeerd wachtwoord | Te vaak verkeerd | Even wachten |
 | Geen geldige bevoegdheid voor deze handeling | Je rol of scope laat dit niet toe | Vraag het aan de collega met die rol; laat je rechten niet ophogen voor één keer |
 | Gegevens zijn ondertussen gewijzigd; laad opnieuw | Iemand anders heeft net hetzelfde aangepast | Vernieuw het scherm, controleer en doe het opnieuw |
 

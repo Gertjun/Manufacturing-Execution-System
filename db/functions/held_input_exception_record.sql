@@ -1,9 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION held_input_exception_record(p_id uuid,p_reg uuid,p_held_count integer,p_reason text,p_password text,
-    p_operator uuid,p_pc uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.held_input_exception_record(p_id uuid, p_reg uuid, p_held_count integer, p_reason text, p_password text, p_operator uuid, p_pc uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; r stapregistratie%ROWTYPE; prev execution_input_case%ROWTYPE; auth text;
     path text:='/registraties/'||p_reg||'/middelen/uitzondering'; content jsonb; note text:=btrim(coalesce(p_reason,''));
 BEGIN
@@ -18,7 +21,7 @@ BEGIN
     IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
         RAISE EXCEPTION 'Deze uitzondering kan alleen in een lotstap volgens het lotcontract' USING ERRCODE='55000';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id) OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+    IF NOT EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) b WHERE true) OR EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) b WHERE true
                AND authorization_permits(actor,'execution.correct',NULL,b.product_id,NULL) IS NOT TRUE) THEN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om hier een uitzondering te maken' USING ERRCODE='42501';
     END IF;
@@ -43,7 +46,7 @@ BEGIN
         (SELECT code FROM processtap WHERE id=r.processtap_id),409,'held_input_exception',note)
     RETURNING * INTO prev;
     RETURN jsonb_build_object('status','recorded','id',prev.id);
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION held_input_exception_record(uuid,uuid,integer,text,text,uuid,uuid) FROM PUBLIC;
 COMMENT ON FUNCTION held_input_exception_record(uuid,uuid,integer,text,text,uuid,uuid) IS

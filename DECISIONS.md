@@ -1354,3 +1354,278 @@ G-H1-B7 gaf GO met acht kleine punten op `22e6bae`. Akkoord Geert om ze in één
 - **Zelfde persoon (B7-05, B7-06).** De eigen wachtrij en het reserveren bij Opnieuw starten kijken naar de persoon, niet naar de aanmelding. "0 regels bevestigd" bestaat niet meer.
 - **Meldingen (B7-07).** Een handeling die stopt omdat een ander inlogde, geeft overal dezelfde uitleg. Is er niemand meer ingelogd, dan staat dat er. "Er is niets opgeslagen" is vervangen door "Wat hier nog staat, is niet opgeslagen", want eerdere metingen kunnen al wel zijn opgeslagen. Is een middelkeuze al verstuurd, dan zegt de pc niet dat er niets is vastgelegd.
 - **Bewijs (B7-08).** 24 nieuwe controles in `invoer/e2e/leave-screen.mjs`; veertien waren rood op `22e6bae`. De andere tien bewaken wat al goed ging. De controle op de persoon is weggehaald bij "Waarden gecontroleerd", bij Opnieuw starten na het reserveren en bij het doorsturen van invoer van een collega: steeds werd een test rood.
+
+## D184 – Receptmateriaal dat de operator niet kan vastleggen, houdt de vrijgave tegen (H2, bevindingen 17, 27 en 62; 24 december 2026)
+
+Eerste bundel van H2. Akkoord Geert om met H2 te beginnen en duidelijke fouten te herstellen; een regelwijziging wordt eerst voorgelegd (#186). Migratie 0291, geen nieuwe bevoegdheden, geen wijziging voor oudere invoerschermen.
+
+- **Materiaal bij de vrijgave (62).** D149 zegt dat het recept per receptfase bepaalt welk materiaal wordt toegevoegd. Drie gevallen glipten door de vrijgave en geven nu een blokkade met uitleg: een ingaand materiaal zonder receptfase (geen enkele operator ziet het), hetzelfde materiaal twee keer in één receptfase (er is maar één hoeveelheid vast te leggen) en een materiaal in een andere eenheid dan de grondstof. Er wordt niets stil omgerekend of samengevoegd. Een materiaal zonder gekoppelde grondstof werd al tegengehouden.
+- **Bereik.** Alleen nieuwe vrijgaven. Al vrijgegeven recepten en lopende batches veranderen niet; dat zijn uitsluitend fictieve gegevens (D97).
+- **Leeg lot annuleren (17).** De planner annuleert een lot zonder open batches apart, met reden. De order en andere lots blijven staan. De server kon dit al.
+- **Tijd wijzigen (27).** De planner verplaatst nog niet uitgegeven werk in tijd. Recept, hoeveelheid, middelen en personeel blijven staan. Uitgegeven werk wijzigt alleen na intrekken (D122). Naar voren halen door de ploegleider (D160/K2) is hiermee nog niet gebouwd.
+- **Blokkades in gewone woorden.** Vijf blokkades van het recept stonden bij de werkuitgifte als "Onbekende blokkade".
+
+## D185 – Een grens geldt alleen als een engineer hem heeft vastgelegd (H2, bevinding 86, #186; 24 december 2026)
+
+- **Besluit (Geert):** grenzen worden expliciet vastgelegd en hangen niet standaard aan een stap. Een grens kan voor een stap gelden, maar dan geeft een engineer dat expliciet op.
+- **Aanleiding.** Een meetveld dat niet in het recept stond, kreeg stil de algemene grens uit Beheer. Die hoort bij 400 kg. Een batch van 800 kg stond daardoor bij 800 kg op "Buiten grens".
+- **Uitvoering.** Bij werk volgens een recept geldt de stapgrens niet meer vanzelf, ook niet zonder verbinding. Alleen grenzen uit het recept tellen, plus een productspecificatie die Kwaliteit heeft vastgesteld: die is ook een bewust besluit. Zonder grens staat er "Geen grens" en niet "Binnen grenzen".
+- **Recept (uitwerking Claude).** Per receptfase en meetveld legt de engineer één keuze vast: stapgrens overnemen (wordt een kopie in het recept), eigen grens (vast of meeschalend met de batchgrootte), of bewust geen grens met reden. Zonder keuze blokkeert de vrijgave (`field_limit_missing`). "Geen grens" kan niet als er een vastgestelde productspecificatie voor dat veld is. In een lotfase schaalt een grens via de lotgrondslag (D140).
+- **Certificaat.** Toont de grenzen van de meting zelf. Verschillen die per batch, dan staat er geen enkele grens; de beoordeling blijft per meting.
+- **Meetveld zonder eenheid** (bijvoorbeeld pH) kan nu in het recept, met een vaste grens of zonder grens.
+- **Kopiëren** van een recept met een meeschalende grens mislukte, omdat de grenzen vóór de referentieformule werden gezet. Hersteld.
+- **Bereik.** Nieuwe metingen en nieuwe vrijgaven. Vastgelegde metingen houden hun grenzen en beoordeling; registraties zonder recept veranderen niet. Migratie 0292, geen nieuwe bevoegdheden. Oudere invoerschermen blijven werken: de server beoordeelt (D18). Bij al vrijgegeven recepten hebben meetvelden buiten het recept vanaf nu geen grens, tot een nieuwe revisie die vastlegt.
+- **Wijzigt** D55 en D124/C2 voor werk volgens een recept. Regelkaarten en hun Cpk gebruiken nog de algemene grens (#187).
+
+## D186 – Werk naar voren halen, en meldingen per taak en product (H2, bevindingen 13, 27 en 40; 25 december 2026)
+
+Uitwerking van D160/K2 en K6. Akkoord Geert (24 december) om door te bouwen tot en met H6, behalve waar een besluit nodig is. Migratie 0293, geen nieuwe rollen of bevoegdheden.
+
+- **Naar voren halen (K2).** Uitgegeven werk van een latere dag stond pas op die dag klaar. De ploegleider maakt het nu direct startbaar, met reden en eigen wachtwoord. Dat geldt tot het eind van de dienst die dan loopt; daarna staat het werk weer op zijn eigen dag.
+- **Wat niet verandert.** Plan, uitgifte en receptgegevens van de batch blijven gelijk (D122). Het besluit staat apart en is niet te wijzigen. Trekt iemand de uitgifte in, dan vervalt het.
+- **Controle op dit moment.** Recept, vasthouden, middelen in gebruik, blokkades en kwalificaties worden opnieuw bekeken. Kan het niet, dan staat er waarom.
+- **Eigen dienst.** Het systeem weet niet welke ploegleider in welke ploeg zit. "Eigen dienst" is daarom de dienst die op dat moment loopt.
+- **Alleen met verbinding.** Het offline werkpakket noemt zulk werk niet als startklaar.
+- **Grens.** De schermen tonen werk van een latere dag niet; de server weigert een rechtstreekse start ervan nog niet. Dat bestond al (#188).
+- **Meldingen (K6).** Wie een recht heeft op één product, krijgt nu meldingen van dat product; dat was niemand. Alleen meelezen (analyse) geeft geen meldingen meer: dat is geen taak.
+- **Afgewezen recept (13).** De engineer van dat product krijgt een melding met de reden en een knop naar het recept.
+
+## D187 – Eén ingang voor stilstand, en een middelkaart (H2, bevindingen 8 en 11; 25 december 2026)
+
+Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdheden.
+
+- **Eén knop.** Op het invoerscherm vraagt "Stilstand melden" wat er stilstaat: de hele stap of een middel van deze pc. Oorzaak en toelichting vul je één keer in. De stap kan ook zonder verbinding; een middel alleen met verbinding. Het venster zegt het als er geen verbinding of geen gekoppeld middel is.
+- **Lopende middelstilstand** staat apart op het scherm, met Beëindigen. Staat de stap al stil, dan is een middel nog steeds te melden.
+- **Middelkaart.** In Maintenance staat per middel alles bij elkaar: plaats, status, klasse, eigenschappen en capaciteit, stilstand, statushistorie, gekoppelde machines en pc's. Met een periode en sorteren en filteren per tabel.
+- **Inzage.** Dezelfde rechten als de bestaande schermen. Een onderdeel zonder recht zegt dat er geen inzage is; het lijkt dus niet leeg.
+- **Niets geschat (K10).** Een nooit vastgelegde status heet "Onbekend"; een lopende stilstand heeft geen duur.
+- **Gemeten duur bij het plannen (18).** Kiest de planner een recept, dan staat er hoe lang eerdere batches met dat recept meestal duurden, en over hoeveel batches dat gaat. Is er niets gemeten, dan staat dat er. Het vult niets in.
+- **Capaciteit per stap (K9)** heet nu op het scherm indicatief; recept en middelen bepalen of werk uitgegeven kan worden. De controle bij de uitgifte keek al alleen daarnaar.
+- **Grens.** Geen werkorders, onderhoudsplanning of storingsanalyse.
+
+## D188 – Een batch hoort bij een productieorder; het lot mag later komen en wisselen (25 december 2026)
+
+- **Besluit (Geert):** vaak wordt pas later duidelijk welke batches samen een lot worden, als de productieorder al lang bestaat. Ook moet een batch soms naar een ander lot. Batches uit verschillende productieorders mogen samen in één lot. De planner en de ploegleider delen in, de operator niet. Dit is voor alle producten hetzelfde.
+- **Herziet** D121/B1 (batch altijd onder een lot) en vult D130/L2 aan. Ongewijzigd: de operator vormt het lot in de lotstap uit alle voltooide batches die ervoor zijn ingedeeld; afwijken van de norm met reden en, als het recept dat eist, goedkeuring.
+- **Uitwerking.** De batch heeft een eigen order en gebied (`job_order.production_order_id`, `hierarchy_id`), vast vanaf het plannen. Het lot (`work_request_id`) mag leeg zijn. Plannen, uitgeven en maken kunnen zonder lot.
+- **Indelen** kan tot het lot gevormd is, ook als de batch al loopt of klaar is. Zit de batch al in een lot, dan is een reden verplicht. Wie, wanneer, van, naar en waarom staan onveranderlijk vast (`job_order_lot_assignment`). Plan, uitgifte, recept en teller van de batch veranderen niet.
+- **Bewaking in de database:** zelfde product, geen uitgesloten recepten samen, niet in of uit een gevormd lot, geen afgekeurde of geannuleerde batch in een lot. Een afgekeurde batch kan er wel uit; in een lot met lotfasen moet dat vóór het vormen.
+- **Recht:** nieuw recht `planning.lot.assign` voor planner en ploegleider, in het gebied van de batch én van het lot. Een lot aanmaken blijft bij de planner.
+- **Lot en order.** Het lot blijft aangemaakt onder één order. Per batch is te zien van welke order hij komt, ook bij de lotsamenstelling. Een order met een open lot vol batches van een andere order kan niet dicht.
+- **Zichtbaar.** Voltooide batches zonder lot staan bij hun order en in de lotstap.
+- **Terugdraaien:** het lot weer verplicht maken vóór de uitgifte is een kleine regelwijziging. Lots met batches uit meerdere orders blijven dan bestaan.
+- Migratie 0295. Bestaande batches krijgen de order en het gebied van hun lot. Oudere schermen kunnen batches blijven plannen met alleen een lot.
+
+## D189 – Lotnummers per product, los van de productcode (H2, bevindingen 81 en 83, D160/K8; 25 december 2026)
+
+- **Besluit (Geert):** productcode en lotnummer staan los van elkaar. De productcode zit niet in het lotnummer. De vorm van beide ligt nog niet vast.
+- **Uitwerking.** De vorm is daarom een instelling per product (Planning → Producten → Lotnummers): beginletters, aantal cijfers en volgend nummer. Wijzigen geldt voor nieuwe lots. Fictief voorbeeld: product 300010201 met lots XTZ000001, XTZ000002.
+- **Toekenning.** Het lot krijgt zijn nummer bij het aanmaken in de planning, doorlopend per product. Een nummer komt nooit terug, ook niet van een geannuleerd lot. Tegelijk aangemaakte lots krijgen elk een eigen nummer.
+- **Zonder instelling** blijft het zoals het was: de operator typt `L-jaar-volgnummer`. Bestaande nummers blijven geldig. Bij de eerste instelling krijgen open lots van dat product meteen een nummer.
+- **Grenzen aan de vorm:** begint met een letter, eindigt vóór de cijfers niet op een cijfer, 3 tot 10 cijfers, beginletters zijn van één product. `B-` en `L-` zijn bezet door batchnummers en oude lotnummers. Is een andere vorm nodig, dan is dat een kleine aanpassing.
+- **Recht:** wie producten beheert (Process Engineering). Batchnummers veranderen niet. Geen koppeling met Exact.
+- Migratie 0296. Oudere schermen die zelf een ander nummer typen bij een lot dat al een nummer heeft, krijgen de vraag het scherm opnieuw te laden.
+
+## D190 – Afwijkend lot goedkeuren met twee personen (#189, bevinding 88; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** vraagt het recept akkoord bij een ander aantal batches, dan vormt de operator het lot en keurt de ploegleider in hetzelfde venster goed met eigen naam en wachtwoord. Het systeem legt beide personen vast.
+- **Uitwerking.** De ploegleider hoeft niet in te loggen. De server controleert naam, wachtwoord en het recht om goed te keuren (`execution.correct`) voor dit product en gebied. Een fout wachtwoord telt als inlogpoging; na vijf keer wacht de ploegleider even, net als bij inloggen.
+- **Wie zelf mag goedkeuren** en het lot vormt, bevestigt zoals voorheen met alleen het eigen wachtwoord. Oudere schermen blijven zo werken.
+- **Herziet** D130/L2 op één punt: de goedkeurder hoeft niet meer dezelfde persoon te zijn als de vormer. De lotgenealogie toont beide; ontbreekt de goedkeurder, dan staat dat er als tegenspraak.
+- Migratie 0297, geen nieuwe rollen of rechten. Alleen met verbinding.
+
+## D191 – De oude lotvorming en lotvoorstellen zijn weg (bevinding 79; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** rondt D130/L4, D150-B en D158 punt 3 af. Weg: het scherm Lotvoorstellen en het samenstellen van een lot uit 4 batches zonder recept. **Weekplanning blijft**, tot er een beter weekoverzicht is; dat wijzigt D158 op dat punt.
+- **Blijft bewaard:** alle lots, batches, voorstellen en hun historie. Open voorstellen zijn bij de overgang op vervallen gezet.
+- **Ook weg, omdat het dezelfde oude manier was:** een lot vormen bij Nainvoeren van papier en het papieren formulier daarvoor, en een lotvoorstel inplannen in de lotstap. Andere stappen van papier nainvoeren blijft.
+- **Oudere schermen (D18).** Een oud lotverzoek uit een wachtrij wordt geweigerd met uitleg en gaat naar de ploegleider. Was het lot al vastgelegd, dan krijgt dezelfde operator het gewoon terug.
+- **Batches zonder recept** kunnen geen lot meer worden. In de testdata zijn die er niet; nieuwe ontstaan niet (D98, D130).
+- De databasefuncties `maak_lot` en `bewaar_lot_voorstel` blijven alleen voor de eigenaar van het schema, om historie in tests na te bouwen. Migratie 0298.
+
+## D192 – Een tikfout in een meting van Kwaliteit herstel je met twee personen (bevinding 92, #191; 25 december 2026)
+
+- **Besluit (Geert, volgens advies; uitwerking van D160/K12):** de meter meldt een tikfout met de juiste waarde en een reden. Iemand anders met beslisrecht van Kwaliteit keurt goed of wijst af, met zijn wachtwoord. Pas dan verandert de waarde; de oude waarde, de meter en de reden blijven bewaard. De melder kan zijn melding intrekken.
+- **Geen vrijgave zolang er iets openstaat:** een gemelde tikfout of een dubbele invoer houdt de vrijgave tegen. Afkeuren en herbewerken kan wel.
+- **Na het keuringsbesluit verandert de waarde niet meer**, ook niet via een dubbele invoer. Dan blijft een toelichting of herbewerken over. Een melding die nog openstond, kan alleen worden afgewezen of ingetrokken.
+- **Dubbele invoer:** wie de tweede waarde invoerde, kan haar niet zelf kiezen. Een ander (ook de eerste meter, als die beslisrecht heeft) wel; zo zijn er altijd twee personen bij een andere waarde.
+- **Waarom:** aangetoond was dat één persoon twee waarden kon invoeren, vrijgeven en daarna de andere waarde kon kiezen, terwijl de vrijgave bleef staan (#191).
+- **Gevolg:** er moeten twee mensen van Kwaliteit zijn om een tikfout te herstellen. Alleen met verbinding.
+- Corrigeren van metingen van Productie blijft zoals het was (ploegleider). Migratie 0299; geen nieuwe rollen of rechten.
+
+## D193 – Een toelichting bij een afwijking mag, maar hoeft niet (bevindingen 78 en 95; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** wie mag invoeren of corrigeren, kan bij een opgeslagen waarde buiten de grens een toelichting geven, ook later en ook na het besluit. Het is nooit verplicht, zodat een afwijking altijd wordt opgeslagen.
+- Een toelichting verandert niets aan de meting, de grens of de beoordeling en is geen vrijgave. Hij blijft bij de waarde staan waarvoor hij is geschreven; is die waarde later gecorrigeerd, dan staat dat erbij.
+- Productie licht geen meting van Kwaliteit toe, en andersom.
+- De lijst Afwijkingen toont het recept met revisie, de stand van de beoordeling en de toelichting, ook in Excel. Migratie 0299.
+
+## D194 – De regelkaart gebruikt de grens die bij de meting is vastgelegd (bevindingen 41 en 104, #187; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** de grenslijn komt uit de metingen zelf, niet uit de stap- of productinstelling van nu. Bij "Verschil met instelling" gaat de instelling van die meting eraf.
+- **Verschillen de grenzen** binnen de gekozen metingen, dan toont de kaart ze per meting en staat er geen Cpk. Zijn ze gelijk, dan is het één lijn en rekent de Cpk ermee. Is er niets vastgelegd, dan staat er geen grens.
+- Dit wijzigt D55 op één punt: "alle producten" geeft wel een Cpk als alle metingen dezelfde vastgelegde grens hebben.
+
+## D195 – Vaste afspraken voor de schermen na H4 (bevindingen 20–25, 45, 46, 55, 56, 60, 63, 85, 99, 114, 120, 121, 124, 129; 25 december 2026)
+
+- **Bezet is zichtbaar, niet verboden.** Bij Bezetting staat achter een middel of persoon wanneer die al ander werk heeft. Kiezen mag nog; de bestaande controle bij de werkuitgifte blijft beslissen. Een batch waarvan de geplande tijd voorbij is, geeft een waarschuwing en geen blokkade.
+- **Geel betekent: iemand moet iets doen.** Gewoon wachten, nog niet verstuurd en een oudere stand zijn neutraal grijs. Een status naast knoppen is tekst zonder kader.
+- **Woorden:** werk dat je kunt starten heet "beschikbaar". Een grens staat overal als "150 tot 350", "maximaal 4" of "minimaal 5"; het certificaat houdt ≤ en ≥.
+- **Voorschrift één keer.** Staat het recept al volledig bij de grondstof waar je invult, dan komt er geen tweede blok. Is er iets niet eenduidig, dan blijft het aparte blok met de melding staan (D149 blijft: elk voorgeschreven materiaal is te zien).
+- **Uitleg van begrippen** staat in één lijst (`gedeeld/explain.ts`) en verschijnt met de knop Uitleg naast de titel, ook zonder verbinding. Waarschuwingen en redenen van een blokkade blijven gewoon op het scherm. De uitgebreide hulp per rol blijft fase 10 (D99).
+- De teller bij Capaciteit telt alleen voor wie de capaciteit mag invullen.
+- Migratie 0300 voegt alleen leesfuncties toe.
+
+## D196 – Middel zonder technische status krijgt geen nieuw werk (bevinding 6, uitwerking van K10; 25 december 2026)
+
+- **Besluit K10 (Geert, 11 december 2026), nu uitgewerkt.** Is voor een middel nog nooit een technische status vastgelegd, dan is die onbekend. Onbekend telt niet als beschikbaar.
+- **Werkuitgifte** van een batch met zo'n middel wacht. De planner ziet dat al bij Bezetting en bij de controle.
+- **Lotstap:** de operator kan zo'n middel niet kiezen. Is het zonder verbinding toch gebruikt en gemeld, dan beoordeelt de ploegleider dat; hij mag het goedkeuren.
+- **De productie valt niet stil door een upgrade:** werk dat al is uitgegeven, start en loopt gewoon door.
+- Het systeem zet nooit zelf een status. Maintenance controleert het middel en legt de status vast, met een reden. De verse fictieve testdata heeft voor elk middel een status.
+- Migratie 0301.
+
+## D197 – Pakket, testdata en handleidingen na H5 (bevindingen 1, 5, 9, 34, 68, 116, 123 en 132; 25 december 2026)
+
+- **Uitpakken:** het pakket bevat alleen nog wat de server nodig heeft. Geen pad in de zip is langer dan 130 tekens. Is het pakket niet volledig uitgepakt, dan start het niet en zegt het wat te doen.
+- **Fictieve stapnamen** heten "Processtap 1" tot en met "Processtap 18" (wijzigt de voorbeeldnaam uit D1). Bestaande databases houden hun eigen namen.
+- **Testdata:** REF-RECEPT heeft een berekende hoeveelheid (regel DOSERING) en een uitvoeringskeuze (Rustig of Vlot). Order SCN-KEUZE heeft twee uitgegeven batches om die te proberen (D158).
+- **Handleidingen:** stilstand melden en beëindigen gebeurt op de vloer; Maintenance leest mee. De vier handleidingen blijven concept tot de Windows-test.
+
+## D198 – Zelf rollen samenstellen blijft uit tot de echte server wordt ingericht (K3, #192; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** het beheer van eigen rollen is als proef gebouwd (0261, `tools/security-gui`) en blijft uit. De vaste rollen werken gewoon.
+- **Wanneer dan wel:** bij het inrichten van de echte server, samen met het beheerprogramma, de beveiligde verbinding, de herstelproef en de beveiligingsreview (SEC-R01 t/m R11).
+- **Gevolg:** het is geen onderdeel meer van fase 6.1 en houdt de Windows-test niet tegen. De keuze uit D160/K3 om het ooit te willen, blijft staan.
+
+## D199 – Een recept kan rechtstreeks een lot maken, zonder batches (uitwerking van D161/K7; 25 december 2026)
+
+- **De engineer kiest per receptversie** (onderdeel 7 van de receptinhoud): met batches, of rechtstreeks een lot. Het product en de processtap leggen dat niet vast. Bij een rechtstreeks lot loopt elke gekoppelde stap per lot, ook een stap die bij andere producten per batch loopt.
+- **Grenzen en hoeveelheden:** per grens en per materiaal kiest de engineer vast, met de geplande lothoeveelheid mee, of naar een eerdere weging van hetzelfde lot. Een grondslag op batches, een schaalregel of een uitvoeringskeuze houdt de vrijgave tegen; er wordt nooit iets stil ingevuld.
+- **Planning:** één opdracht per lot, met het lotnummer uit de nummering van het product. Zonder ingestelde nummering kan het niet worden uitgegeven. Geen hulpbatch, geen batchnummer, geen lotnorm.
+- **Uitgifte:** bij de eerste uitgifte ontstaat het lot en worden recept, hoeveelheden en grenzen vastgezet. Intrekken kan tot de start; opnieuw uitgeven geeft hetzelfde lot. Recept en hoeveelheid veranderen dan niet meer, de tijd wel. Annuleren vóór de start laat lot en nummer vervallen.
+- **Uitvoering:** het lot start niet vóór de geplande dag, tenzij de ploegleider het naar voren haalt (D186). Hij kan een lopend lot vasthouden en vrijgeven, met reden en wachtwoord. Is het laatste werk gedaan en gekeurd, dan is de opdracht klaar. Keurt Kwaliteit af, dan is het lot geblokkeerd en sluit de opdracht.
+- **Alleen met verbinding.** Zulke lots zitten niet in het werkpakket en papier nainvoeren kan nog niet (#193).
+- **Wijzigt het ontwerp uit [RECOVERY-6.1-K7-BOUNDARY.md](docs/project/RECOVERY-6.1-K7-BOUNDARY.md) op één punt:** dat ontwerp wilde aparte tabellen voor lots, registraties, metingen en keuringen. Gekozen is om de bestaande te gebruiken; een rechtstreeks lot is herkenbaar aan zijn eigen product (`lot.direct_product_id`).
+  - **Waarom:** alle bewaking op metingen, keuringen, herbewerking en vastgezette recepten geldt dan meteen ook hier. Met aparte tabellen moest elke regel dubbel worden gemaakt en bijgehouden.
+  - **Prijs:** functies die "een lot heeft batches" aannamen, moesten worden aangepast. Rechten volgen daarom overal het product van het lot (`lot_scope_products`). Een los leeg lot kan niet ontstaan: de database eist uitgifte en vastgezet recept.
+- Migratie 0302. Geen nieuwe rollen of rechten. Bestaande recepten, batches en lots veranderen niet.
+
+## D200 – Het recept bepaalt per stap of die per batch of per lot loopt (uitwerking van D161/K7-A; 26 december 2026)
+
+- **Besluit (Geert, 11 december 2026, D161), nu gebouwd.** De engineer kiest dit per receptfase, in Procedure en afhankelijkheden. De instelling van de stap in Beheer is alleen nog het voorstel bij het koppelen. De operator kiest niets.
+- **Volgorde:** stappen per batch staan vóór de stap waarin het lot ontstaat, stappen per lot erna. Klopt dat niet, dan kan het recept niet worden vrijgegeven. De stap die batches samenvoegt, loopt altijd per lot.
+- **Wisselen:** gaat een fase van lot naar batch, dan vervallen haar lotgrondslagen. Andersom kiest de engineer ze zelf (D185 blijft: niets wordt stil ingevuld).
+- **Eén werkplek, beide soorten werk:** een stap kan voor het ene product batches tonen en voor het andere lots. Werklijst, werkpakket, planning per stap, herbewerking, papier nainvoeren en aantallen per week volgen het recept.
+- **Blijft zoals het was:** bestaande recepten, batches en lots, en batches zonder recept. De productroute in Planning houdt haar eigen volgorde.
+- **Beperking:** de capaciteit van een stap rekent nog met het gewicht dat bij de instelling in Beheer hoort (een lot telt als vier batches). Het is een indicatie (K9), dus dit houdt niets tegen (#193).
+- Migratie 0303. Geen nieuwe rollen of rechten.
+
+## D201 – Laatste bouwpunten van fase 6.1 (#157, #188, #190, #193, #194, #195; 26 december 2026)
+
+Akkoord van Geert op 26 december 2026: eerst deze punten afmaken, daarna pas het Windows-pakket.
+
+- **Invoer op een geweigerde start (#195, wijzigt D164 en D171).** Sluit de ploegleider de zaak van een geweigerde start, dan gaan de metingen die de pc daarop vasthield mee naar "Afgehandeld op de server". Ze blijven op de pc leesbaar, met de ingevoerde waarden, en worden nooit verstuurd. Alleen invoer die de pc zelf tegenhield; invoer met een eigen zaak houdt haar eigen afhandeling.
+- **Werk van een latere dag (#188).** De server start een geplande batch pas op zijn plandag, tenzij de ploegleider hem naar voren haalde (D186). Dit geldt ook voor papier nainvoeren. Voor een start zonder verbinding telt het moment van de handeling.
+- **Lots zonder batches (#193, wijzigt D199).** Ze staan in het werkpakket en kunnen dus ook na opnieuw laden zonder verbinding starten, behalve als ze naar voren zijn gehaald. Papier nainvoeren kan, vanaf het moment van uitgifte. Een vastgehouden lot staat in de werklijst als Vastgehouden. Het werkpakket geeft die apart door (`held_lots`), zodat een ouder scherm ze niet als startbaar leest (D18).
+- **Capaciteit per stap (#193, wijzigt D200)** volgt het niveau en de lotnorm uit het nu geldende recept. Zonder recept blijft een lot vier batches. Het blijft een indicatie (K9).
+- **Knop Herbewerken bij een keuring (#194)** is van het invoerscherm weg; de server weigerde hem altijd. Een herbewerking maak je in het portaal Kwaliteit. Hoe een open keuring en een herbewerking het best samengaan, hoort bij fase 8 (#125).
+- **Startblokkades (#157).** Alle startcontroles zijn nagelopen; zie [de lijst](docs/mes/CONTROL-RECIPE-EXECUTION.md#startcontroles-en-waar-ze-eerder-worden-gemeld). Eén ontbrak: heeft niemand een geldige kwalificatie voor een lotfase, dan houdt dat nu de werkuitgifte tegen.
+- **Verversen van een stap (#190).** De lijst blijft staan tot de nieuwe er is. Voorheen was het scherm dan even leeg; dat verklaart de wisselvallige proef B4-04.
+
+Migratie 0304. Geen nieuwe rollen of rechten.
+
+## D202 – Nacontrole van fase 6.1: toetsenbord, notatie en woorden (26 december 2026)
+
+Op de vraag van Geert of alles uit fase 6.1 er is, zijn de bevindingen nog eens langs alle schermen gelegd. Geen enkele werkregel, bevoegdheid of opgeslagen gegeven verandert.
+
+- **Toetsenbord (H4-T08).** Tekent een scherm zichzelf opnieuw, dan houdt wie met het toetsenbord werkt zijn plek; ook na het sluiten van een venster. Voor muis en scanner verandert er niets. Een veld komt niet achter de knoppenbalk te staan. Langs de punten van een regelkaart loop je met de pijltjes.
+- **Getallen (125).** Elk getalveld in het recept, de eenheden, de middelen en de planning toont een komma en neemt komma of punt aan. "1.500" kan twee dingen betekenen en wordt geweigerd, met uitleg.
+- **Fouten bij het veld (131)** staan altijd in het Nederlands, ook als de browser in een andere taal staat.
+- **Woorden.** Werkuitgifte heet nu ook in de meldingen van de server zo (K1; migratie 0305, alleen teksten). Liter staat overal als L (76). Aantallen kloppen met het woord (112). Doorlooptijden staan in dagen, uren en minuten (37). Het logboek gebruikt gewone namen.
+- **Lotgenealogie (51, 67).** Tijden zijn plaatselijk en leesbaar; kenmerken die alleen het systeem gebruikt, staan achter een uitklapper. Op papier en in Excel blijven alle gegevens staan.
+- **Bewaking.** `portaal/e2e/keyboard.mjs` loopt elk scherm na op bediening zonder muis en op zulke teksten. Alle schermen staan één keer in `tests/screen-routes.mjs`; de controle op schermformaten gebruikt dezelfde lijst en neemt nu ook registratie, Bezetting, Meldingen, middelkaart en etiketten mee.
+
+## D203 – Windows-eindtest fase 6.1: schermstijl en vervolgkeuzes (28 december 2026)
+
+Besluit van Geert na de Windows-eindtest op schema 0305 (40 goed, 10 fout, 2 niet gedaan; [overzicht](https://github.com/Gertjun/Manufacturing-Execution-System/pull/49#issuecomment-8152032829)). Nog niet gebouwd; zie ROADMAP #196 t/m #199.
+
+- **Schermen.** De voorbeelden van Weekplanning, invulscherm, meten en besluiten, regelkaart en lotpaspoort zijn goedgekeurd als norm voor alle schermen, iedere gebruiker en ieder onderdeel. Ze staan in [docs/mes/voorbeelden](docs/mes/voorbeelden/README.md); de regels staan in [VISUAL-STYLE.md](docs/mes/VISUAL-STYLE.md#schermregels-na-de-windows-eindtest-d203).
+- **Vaste balk bovenaan** in alle portalen, met naam, Meldingen, Hulp en Afmelden.
+- **Regelkaart (wijzigt D114).** De gekleurde zones vervallen; de achtergrond is grijs. Rood betekent alleen: buiten de grens.
+- **Te beoordelen.** De knoppen heten Vrijgeven en Afkeuren. Groen is alleen voor een uitslag.
+- **Stilstand.** Een stap start niet terwijl er voor die stap een stilstand loopt. Eén knop beëindigt de stilstand en start.
+- **Certificaat.** Afwijkingen in het proces komen niet standaard op het certificaat voor de klant. Kwaliteit ziet ze en geeft bewust akkoord vóór de uitgifte (fase 7).
+- **Afwijkingen (#158).** Eén pagina met de keuze Proces, Product of Alles; rechten blijven gelijk. Filters per receptrevisie en middel volgen in fase 11.
+- **Offline invoer (#162).** Afgehandelde regels gaan na 90 dagen van de pc, na bevestiging door de server. Browsers zonder Web Locks blijven niet ondersteund. De server herkent ook geslaagde verzoeken die dubbel binnenkomen, vóór de pilot.
+
+## D204 – Akkoord op deel 1, meldingen voor Kwaliteit en het invoerscherm (28 december 2026)
+
+- **Akkoord Geert (28 december 2026):** deel 1 van de schermen (vaste balk en bouwstenen) is goed. Deel 2 is het invoerscherm; de weekplanning is deel 3.
+- **Meldingen voor `mes.quality` (besluit Geert).** Wie mag meten (`inspection.record`) krijgt meldingen over metingen, zonder extra rechten: een keuring staat klaar, een meting wacht te lang, of de productie staat stil met de oorzaak "Wachten op Kwaliteit". Zo'n melding is een taak: zij blijft staan zolang het werk openstaat, ook na 30 dagen, en verdwijnt als het is gedaan (migratie 0306).
+- **Te laat na één uur** was een keuze bij het bouwen; vervangen door D205.
+- **Starten tijdens een stilstand (D203, migratie 0307).** De database weigert een start zolang er voor die stap een stilstand loopt. Uitzonderingen: een start van meer dan twee minuten geleden die nu pas binnenkomt, en nainvoer van papier; dat werk is al gedaan (D18). Een stilstand van alleen een machine houdt de stap niet tegen.
+- **Werklijsten op de pc.** Lijsten met werk blijven na verversen zonder verbinding staan: alleen voor dezelfde aanmelding, hoogstens 12 uur, gewist bij afmelden.
+- **Getoonde grens.** Staan er twee harde grenzen in het recept, dan toont het scherm de strengste; alle grenzen staan bij "Meer over deze stap". De beoordeling zelf verandert niet.
+
+## D205 – Akkoord op deel 2, en de wachttijd van een keuring is instelbaar (28 december 2026)
+
+- **Akkoord Geert (28 december 2026):** deel 2 van de schermen (invoerscherm) is goed. Daarna volgt deel 3, Planning.
+- **Wachttijd (besluit Geert).** Na hoeveel tijd een meting van Kwaliteit te laat is, verschilt per product en soort keuring en is daarom een instelling van de keuring (tabel `inspection_wait_limit`, migratie 0308). Dit vervangt het vaste uur uit D204.
+- **Gekozen bij het bouwen:** wie over keuringen van het product mag besluiten (`inspection.decide`), stelt de tijd in; er komt geen recht bij. Zonder eigen instelling geldt 1 uur. Toegestaan is 5 minuten tot 7 dagen. De tijd geldt ook voor een productiestap waarin Kwaliteit meet.
+- **Vanaf wanneer de tijd telt:** een keuring die klaarstaat, vanaf het klaarstaan; is de meting al aan Kwaliteit gegeven, vanaf dat moment. Wordt de tijd langer gezet, dan verdwijnt een melding die nog niet te laat is.
+
+## D206 – Planning volgens het voorbeeld (deel 3; 29 december 2026)
+
+Gebouwd volgens D203; akkoord van Geert op 29 december 2026. Geen werkregel of bevoegdheid verandert. Migratie 0309 voegt alleen leesfuncties toe.
+
+- **Weekplanning.** Het adres bevat de open dag en eventueel de batch (`#/planning/week/<dag>/<batch>`). Het scherm toont eerst de laatst opgehaalde week en ververst die meteen. De volste stap bepaalt hoe vol een dag heet.
+- **Te vol.** De berekening blijft die van D55 en D69. Nieuw is de uitleg: het deel van de dag per product, en welke producten niet meetellen omdat hun capaciteit ontbreekt. De tekst "nog ruimte voor" is weg: die telde elk product alsof de andere er niet waren.
+- **Verplaatsen van meer batches** gaat één voor één. Lukt er een niet, dan stopt het en meldt het scherm wat wel en niet is verplaatst.
+- **Productieorders.** Orders met werk dat nog moet gebeuren staan bovenaan, daarna op gereeddatum. Een uitgegeven en weer ingetrokken batch heet op het scherm Ingetrokken; in de database blijft de status gepland.
+- **Uitleg bij blokkades** (`planning_finding_details`) beslist niets; dat blijft `planning_resource_findings`. Het nummer van ander werk staat er alleen als de persoon dat werk mag zien.
+- **Knop Meer** (`moreMenu` in `gedeeld/ui.ts`) is de vaste vorm voor minder gebruikte handelingen op een regel.
+
+## D207 – Kwaliteit en regelkaarten volgens het voorbeeld (deel 4; 29 december 2026)
+
+Akkoord van Geert op deel 3 en, na het terugzetten van de tegels, op deel 4 (29 december 2026).
+
+- **Lotpaspoort (besluit Geert).** Het bovenste blok heet "Waar bestaat dit lot uit?", niet "Waar komt dit lot uit?" zoals in het voorbeeld. Eén regel per batch, met recept, afwijkingen en per grondstof de hoeveelheid en de partij.
+- **Kentallen (besluit Geert).** Op Overzicht en Herbewerkingen en afkeur staan de kentallen als tegels, niet als regel met links. Voor één stijl geldt dit ook voor de lijst met regelkaarten en Grondstoffen terugzoeken (keuze bij de bouw). Alleen op één regelkaart staan ze op één regel, zoals in het goedgekeurde voorbeeld.
+- **Een lot met een open herbewerking** heet op het scherm "Gereed, maar herbewerking open". De status in de database verandert niet.
+- **Technische gegevens** (de lotgenealogie) staan achter één uitklapper en komen niet mee op papier; daarvoor is er een eigen knop. Het bewijs zelf verandert niet.
+- **Regelkaart.** Kleur zegt hoe de meting is beoordeeld (rood buiten de grens, oranje buiten de tolerantie), vorm zegt of er een signaal is. Wisselt de grens vaak, bijvoorbeeld met alle producten samen, dan staat zij niet op de kaart. Het adres kan product en registratie bevatten (`#/engineering/regelkaarten/S5.1/PRD-C/<registratie>`); de periode wordt zo nodig langer tot die meting erop staat.
+- **Te beoordelen.** Een batch in beoordeling met een open keuring is één zaak en telt één keer.
+- **Meldingen (migratie 0310, vult D204 aan).** Een melding over open werk verdwijnt als het werk is gedaan en blijft tot die tijd staan, ook na 30 dagen. Dat geldt nu ook voor: in beoordeling, herbewerking, waarde buiten de grens (zolang de batch of het lot loopt en de waarde geldt) en een afgewezen recept (tot het opnieuw is ingediend). Niemand krijgt een melding van zijn eigen besluit of herbewerking. Oude afwijkingen staan bij Afwijkingen.
+- **Tijden in Excel** zijn plaatselijke tijd, zoals op het scherm. In het genealogiebestand staat de exacte tijd (UTC) er als tekst naast. Lange codes staan in de laatste kolom.
+- **Afwijkingen (#158A).** Keuze Alles, Proces of Product; de rechten zijn gelijk gebleven.
+
+## D208 – Manufacturing Operations en Process Engineering volgens het voorbeeld (deel 5; 29 december 2026)
+
+Akkoord van Geert op deel 4 en op deel 5 (29 december 2026). Deel 5 is gebouwd volgens D203. Geen migratie, geen andere bevoegdheden en geen andere werkregels.
+
+- **Eén woord per stand** (`WORK_STATE` in `portaal/src/productie/direct-lot.ts`), voor batches en lots. Een batch die Kwaliteit beoordeelt heet "In beoordeling bij Kwaliteit", ook als het werk is uitgegeven. De stand in de database verandert niet.
+- **Batchuitvoering** is een lijst; het adres `#/productie/uitvoering/<batch>` toont één batch met de stappen. Tijd en persoon per stap komen van de laatste registratie van die stap en alleen voor batches die de persoon al mocht zien.
+- **Invoer om na te kijken** is de nieuwe naam van Invoer ter beoordeling. De regels voor wie wat mag afhandelen zijn gelijk gebleven.
+- **Doorlooptijd per week** komt ook in hele minuten van de server. De oude velden in uren blijven bestaan (D18).
+- **Recepten.** Eén pagina per revisie: `#/engineering/recepten/<revisie-ID>`. Onderdelen links, het gekozen onderdeel rechts; na opslaan blijft hetzelfde onderdeel staan. Een vrijgegeven recept staat in tabellen, een concept houdt per regel zijn formulier.
+- **Controle vóór indienen** en de verschillen met de vorige revisie laden vanzelf. Een punt dat de vrijgave tegenhoudt, verhindert het indienen nog steeds niet; de vrijgave wel.
+- **Receptbeoordelingen.** Eén pagina per ronde: `#/engineering/beoordelingen/<ronde-ID>`. Afgeronde rondes staan pas in de lijst na "Ook afgeronde tonen". Het ingangsmoment van een vrijgave kies je nu in plaatselijke tijd in plaats van UTC; de server krijgt nog steeds het exacte tijdstip.
+- **Woorden.** Meting (parameter), rekenregel (schaalregel), middel (equipment), referentiehoeveelheid (referentieformule), samenvoegen (lotvorming), aantal batches (lotnorm). De namen in de database en de ISA-88-begrippen Master Recipe, Control Recipe en receptfase blijven.
+
+## D209 – Maintenance, Beheer, startpagina en hulp volgens het voorbeeld (deel 6; 29 december 2026)
+
+Deel 6 is gebouwd volgens D203. Akkoord van Geert op 29 december 2026; daarmee zijn alle zes delen akkoord. Migratie 0312. Geen andere bevoegdheden en geen andere werkregels.
+
+- **Middelen en status** vervangt de aparte onderdelen Technische middelenstatus en Middelkaart: één lijst, wat aandacht vraagt bovenaan, en één pagina per middel waar je de status ook wijzigt. Het oude adres `#/maintenance/status` komt op de lijst uit. Wie alleen de middelen beheert en de status niet mag zien, krijgt de lijst zonder status.
+- **Woorden.** Middel (functioneel middel), machine (fysieke asset), locatie (knooppunt), pc bij een middel (werkstationkoppeling), rechten per gebied en middel (scopemapping). De namen in de database en de ISA-95-niveaus blijven.
+- **Capaciteit aanwijzen (166).** Bij het toevoegen van een waarde moet je zeggen of het de capaciteit is. Middelen zonder capaciteit staan bovenaan met een melding. De regel in de database is gelijk gebleven: niets wordt vanzelf aangewezen.
+- **Formulier in een venster** (`formDialog` in `gedeeld/ui.ts`): sluit pas als het opslaan is gelukt; bij een weigering blijft staan wat is ingevuld, met de reden erbij.
+- **Lange lijst** (`longList` in `portaal/src/long-list.ts`): schuift in haar eigen vak, zodat titel, knoppen en kolomkoppen in beeld blijven. Niet op een telefoon en niet op papier.
+- **Startpagina.** Te doen staat links en zegt ook als er niets te doen is. Lukt een bron niet, dan staat erbij dat de lijst niet compleet is. De telling van nog uit te geven werk is het geplande werk van vandaag of eerder in vrijgegeven orders.
+- **Hulp** kiest het blad op wat iemand mag, niet alleen op de oude rol. Nieuw: onderhoud, recepten en autorisatiebeheer. Dit vervangt niet de rolhandleidingen van fase 9 (D99).
+- **Uitleg (29, 115).** De knop Uitleg begint op elke pagina van de portalen met wat je daar ziet en doet (`portaal/src/page-about.ts`); de begrippen staan eronder.
+- **Server.** Een opgeruimde back-up verdwijnt uit de lijst (`onderhoud_log.removed_at`); de regel zelf blijft in de database. Alle testaccounts worden genoemd: `demo_account_names` heeft geen eigen vaste lijst meer.
+- **Back-ups op de laptop (162).** De laatste 5 en daarnaast de nieuwste van elke dag van de laatste 7 dagen met een back-up. De server bewaarde al één per dag (`tools/rotatie.mjs`).
+- **Verkeerd wachtwoord bij een bevestiging (132)** zegt overal "Het wachtwoord klopt niet. Er is niets vastgelegd."
+- **Geannuleerd lot (85).** `planning_overview` geeft wie, wanneer en waarom mee; een extra veld (D18).

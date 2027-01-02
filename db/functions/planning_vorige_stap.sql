@@ -1,20 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Hoe staat de vorige stap ervoor als je een batch of lot op een dag in een stap plant? (sinds migratie 0016)
--- De planning blijft een richtlijn (D29): de schermen waarschuwen hiermee, er wordt niets geweigerd (D52).
--- stand: 'eerste'       geen vorige stap
---        'klaar'        vorige stap afgerond (de laatste poging)
---        'bezig'        vorige stap staat open
---        'vandaag'      vorige stap gepland op dezelfde dag (nr = plek in de volgorde van die dag)
---        'eerder'       vorige stap gepland op een eerdere dag die nog moet komen (of vandaag is): in orde
---        'achter'       vorige stap gepland op een dag die al voorbij is, en nog niet klaar
---        'later'        vorige stap pas op een latere dag gepland
---        'niet_gepland' vorige stap niet gepland en niet gedaan
---        'niet_in_route' de stap hoort niet bij de route van het product (sinds migratie 0018, D55)
--- De startdag van een geplande batch (Planning → Per week) telt als planning van de eerste batchstap.
-CREATE FUNCTION planning_vorige_stap(p_stap_id uuid, p_batch_id uuid, p_lot_id uuid, p_dag date)
-RETURNS TABLE (stand text, vorige text, dag date, nr int) LANGUAGE plpgsql STABLE AS $$
+CREATE OR REPLACE FUNCTION fabriek.planning_vorige_stap(p_stap_id uuid, p_batch_id uuid, p_lot_id uuid, p_dag date)
+ RETURNS TABLE(stand text, vorige text, dag date, nr integer)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
 DECLARE
     v_stap    processtap%ROWTYPE;
     v_vorige  processtap%ROWTYPE;
@@ -27,7 +19,8 @@ BEGIN
     IF NOT in_route(v_product, p_stap_id) THEN
         RETURN QUERY SELECT 'niet_in_route'::text, (SELECT code FROM product WHERE id = v_product), NULL::date, NULL::int; RETURN;
     END IF;
-    SELECT * INTO v_vorige FROM processtap WHERE id = route_vorige(v_product, p_stap_id);
+    SELECT * INTO v_vorige FROM processtap WHERE id = CASE WHEN p_lot_id IS NOT NULL THEN lot_execution_previous(p_lot_id, p_stap_id)
+        WHEN p_batch_id IS NOT NULL THEN batch_route_vorige(p_batch_id, p_stap_id) ELSE route_vorige(v_product, p_stap_id) END;
     IF NOT FOUND THEN
         RETURN QUERY SELECT 'eerste'::text, NULL::text, NULL::date, NULL::int; RETURN;
     END IF;
@@ -65,4 +58,4 @@ BEGIN
            v_vorige.code,
            coalesce((SELECT max(plan.dag) FROM plan WHERE plan.dag <= p_dag), (SELECT min(plan.dag) FROM plan)),
            (SELECT min(plan.volgorde) FROM plan WHERE plan.dag = p_dag);
-END $$;
+END $function$;

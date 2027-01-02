@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION execution_input_case_context(p_case uuid,p_reader uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION execution_input_case_context(p_case uuid,p_reader uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
 DECLARE c execution_input_case%ROWTYPE; start_ execution_input_case%ROWTYPE; r stapregistratie%ROWTYPE;
     registration uuid; number_ text; kind_ text; step_ text; phase jsonb;
@@ -33,7 +33,7 @@ BEGIN
         number_:=left(c.payload->>'lotnummer',40);
         SELECT code INTO step_ FROM processtap WHERE is_lot_stap ORDER BY volgorde LIMIT 1;
     END IF;
-    kind_:=CASE WHEN number_ LIKE 'B-%' THEN 'batch' WHEN number_ LIKE 'L-%' THEN 'lot' END;
+    kind_:=CASE WHEN number_ LIKE 'B-%' THEN 'batch' WHEN number_ LIKE 'L-%' OR EXISTS (SELECT 1 FROM lot WHERE lotnummer=number_) THEN 'lot' END;
     RETURN jsonb_build_object('kind',kind_,'number',number_,'step_code',step_,
         'step_name',(SELECT naam FROM processtap WHERE code=step_),
         'recipe_phase',CASE WHEN jsonb_typeof(phase)='object' THEN phase END);

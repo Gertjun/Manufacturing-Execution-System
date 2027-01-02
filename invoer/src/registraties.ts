@@ -1,19 +1,19 @@
 // Acties op registraties. Lokale kopie en wachtrij worden samen opgeslagen,
 // na controle van de persoonlijke MES-permissions. Zo werkt invoer ook offline.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
-import { markeringVoorVeld } from "./markering";
+import { markeringVoorVeld, toonGetal } from "./markering";
 import { assertScreenOwner, assertStillPerson, isSamePerson, notRecordedMessage, sessie } from "./sessie";
 import type { Registratie, Stap, StartExpectation, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, ownPendingFor, type Actie } from "./wachtrij";
 
 import { ensureRights, heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
-import { bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
+import { rememberConfirmedWork, bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
 /** #177 (D174): alle nog lopende invoer voor deze registratie ligt ter beoordeling bij de ploegleider. */
-export const REVIEW_PENDING_MESSAGE = "Er ligt nog invoer voor deze registratie ter beoordeling bij de ploegleider (Invoer ter beoordeling). Het besluit kan pas daarna.";
+export const REVIEW_PENDING_MESSAGE = "Er ligt nog invoer voor deze registratie ter beoordeling bij de ploegleider (Invoer om na te kijken). Het besluit kan pas daarna.";
 /** Alle stappen met hun velden (laatst bekende versie als er geen verbinding is). */
 export async function stappen(): Promise<Stap[]> {
   const token = sessie.token;
@@ -60,6 +60,7 @@ function veldenUit(s: Stap, product?: string | null): VeldMetWaarde[] {
         verplicht: v.verplicht,
         decimalen: v.decimalen,
         gemeten_door: v.gemeten_door ?? "productie",
+        specification: (product && v.specification_per_product?.find((x) => x.product === product)) || null,
         waarde: null,
       };
     });
@@ -93,7 +94,7 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
  *  maakt van deze start de herbewerking die Kwaliteit of de productiemanager heeft aangemaakt (#61). */
 export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
   application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null,
-  lotContract = false, expectation?: StartExpectation | null) {
+  lotContract = false, expectation?: StartExpectation | null, shown?: { work_context?: Registratie["work_context"]; product_name?: string | null }) {
   assertScreenOwner();
   const token = sessie.token;
   // G-169-B4 P01: is je eigen start van deze batch geweigerd, dan kan dat alleen via Opnieuw starten (D171), nooit als
@@ -107,6 +108,8 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   // #160/128 (D175) en #182 (D176): staan de receptgegevens van deze lotstap in het werkpakket, dan kan de invoer meteen. Anders is
   // er geen invoer op algemene grenzen: de pc wacht tot de server de start bevestigt.
   let applicationField = {};
+  if (shown?.work_context) reg.work_context = shown.work_context;
+  if (shown?.product_name) reg.product_name = shown.product_name; // product, recept en order staan zo ook zonder verbinding bovenaan
   const expected = expectationFields(expectation);
   if (lotContract && nummer.lotnummer) {
     // G-H1-B2-01 (D178): alleen receptgegevens die bij de getoonde opdracht horen; anders wachten op de server.
@@ -211,23 +214,8 @@ export async function restartStep(start: Actie, application: { selection: Applic
   // G-169-B4 P02: wat de server deed, staat vast; dat leggen we altijd vast, ook als de sessie intussen wisselde.
   await finishRestart(reserved, id, "started");
   if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+  await rememberConfirmedWork(detail); // #184
   return bewaarEigenRegistratie({ ...detail, lokaal: false }, identiteit, await copyRevision(id, identiteit));
-}
-
-/** Lot-stap: 4 batches samenvoegen. Opent de registratie van de lot-stap. */
-export async function maakLot(lotnummer: string, batchnummers: string[], afwijkingReden?: string, product?: string | null) {
-  const token = sessie.token;
-  const lotStap = (await stappen()).find((s) => s.is_lot_stap)!;
-  const registratieId = nieuwId();
-  const reg = lokaal(lotStap, registratieId, { lotnummer }, { poging: 1 }, product);
-  await voegToe({
-    omschrijving: `Lot ${lotnummer} samenstellen (${batchnummers.join(", ")})`,
-    methode: "POST",
-    pad: "/lots",
-    body: { id: nieuwId(), registratieId, lotnummer, batchnummers, ...(afwijkingReden ? { afwijkingReden } : {}) },
-    registratieId,
-  }, { registratie: reg }, token);
-  return reg;
 }
 
 export interface Invoer {
@@ -323,7 +311,8 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[], token = s
   reg = change(reg);
   const context = { registratie: reg, applyTo: change };
   await voegToe({
-    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((i) => i.code).join(", ")} opslaan`,
+    // Bevinding 105: naam en waarde, geen veldcode.
+    omschrijving: `${reg.stapnaam}, ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((i) => { const v = reg.velden?.find((x) => x.code === i.code); return `${v?.naam ?? i.code} ${toonGetal(i.gemeten, v?.decimalen)}${v?.eenheid ? ` ${v.eenheid}` : ""}`; }).join(", ")}`,
     methode: "POST",
     pad: `/registraties/${reg.id}/waarden`,
     body: { waarden },
@@ -368,7 +357,7 @@ export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoe
   reg = change(reg);
   const context = { registratie: reg, applyTo: change };
   await voegToe({
-    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: grondstof ${invoer.map((g) => `${g.code} ${g.partij}`).join(", ")}`,
+    omschrijving: `${reg.stapnaam}, ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((g) => `${reg.grondstoffen?.find((x) => x.code === g.code)?.naam ?? g.code} partij ${g.partij}`).join(", ")}`,
     methode: "POST",
     pad: `/registraties/${reg.id}/grondstoffen`,
     body: { grondstoffen: regels },
@@ -400,7 +389,7 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
-export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, wachtwoord: string, stapcode?: string) {
+export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "afgekeurd", reden: string | null, wachtwoord: string) {
   const token = sessie.token;
   // #177 (D174): invoer die bij de ploegleider ter beoordeling ligt, houdt het besluit tegen; zeg dat dan ook.
   if (reg.keuring && !reg.lokaal && await heeftWachtende(reg.id) && await waitingOnlyForReview(reg.id)) throw new Error(REVIEW_PENDING_MESSAGE);
@@ -411,7 +400,7 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   const identiteit = registratieIdentiteit();
   const baseRevision = await copyRevision(reg.id, identiteit);
   assertStillPerson(token);
-  const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
+  const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord });
   return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
 
@@ -708,6 +697,22 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
   return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
+
+/** D192/D193: toelichting of tikfout; rechtstreeks naar de server en alleen met verbinding. */
+async function measurementAction(reg: Registratie, path: string, body: Record<string, unknown>) {
+  const token = sessie.token, identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
+  assertStillPerson(token);
+  const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/${path}`, body);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
+}
+export const addMeasurementNote = (reg: Registratie, code: string, valueId: string, text: string) =>
+  measurementAction(reg, `waarden/${encodeURIComponent(code)}/toelichting`, { id: nieuwId(), waarde_id: valueId, tekst: text });
+export const reportTypingError = (reg: Registratie, code: string, valueId: string, measured: number, setting: number | undefined, reason: string) =>
+  measurementAction(reg, `waarden/${encodeURIComponent(code)}/tikfout`, { id: nieuwId(), waarde_id: valueId, gemeten: measured, ...(setting === undefined ? {} : { setting }), reden: reason });
+export const decideTypingError = (reg: Registratie, id: string, accept: boolean, reason: string | undefined, password: string) =>
+  measurementAction(reg, `tikfouten/${id}/besluit`, { besluit: accept ? "goedkeuren" : "afwijzen", ...(reason ? { reden: reason } : {}), wachtwoord: password });
+export const withdrawTypingError = (reg: Registratie, id: string) => measurementAction(reg, `tikfouten/${id}/intrekken`, {});
 
 /**
  * Haal een registratie: van de server als dat kan en er lokaal niets meer

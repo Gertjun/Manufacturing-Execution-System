@@ -3,7 +3,7 @@
 
 CREATE OR REPLACE FUNCTION execution_work_request_form_lot_contract(
     p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
-    p_pc uuid,p_operator uuid,p_registration uuid)
+    p_pc uuid,p_operator uuid,p_registration uuid,p_approver uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE
     actor uuid:=execution_transaction_actor();
@@ -46,9 +46,5 @@ BEGIN
         PERFORM lot_contract_formation_execution_check(candidate->'candidate');
     END IF;
     RETURN work_request_form_lot_contract(p_lot,p_request,p_lot_number,p_reason,p_password,
-        p_pc,p_operator,p_registration,cutoff);
+        p_pc,p_operator,p_registration,cutoff,p_approver);
 END $$;
-
-COMMENT ON FUNCTION execution_work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid) IS
-'D142 gateway using durable activation and a server cutoff. Runtime execute remains withheld pending full execution validation.';
-REVOKE ALL ON FUNCTION execution_work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid) FROM PUBLIC;

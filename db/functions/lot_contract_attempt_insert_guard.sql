@@ -1,8 +1,11 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION lot_contract_attempt_insert_guard()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.lot_contract_attempt_insert_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
     registration stapregistratie%ROWTYPE; prior_count bigint; prior_max integer; prior_open boolean;
 BEGIN
@@ -16,8 +19,8 @@ BEGIN
        OR registration.gestart_op<snapshot.measurement_cutoff THEN
         RAISE EXCEPTION 'Lotpoging past niet bij exacte toepassing en registratie' USING ERRCODE='23514';
     END IF;
-    IF (NEW.registration_id=snapshot.formation_registration_id) IS DISTINCT FROM
-       (target.recipe_binding_id=snapshot.formation_binding_id AND NEW.attempt_no=1) THEN
+    IF coalesce(NEW.registration_id=snapshot.formation_registration_id,false) IS DISTINCT FROM
+       coalesce(target.recipe_binding_id=snapshot.formation_binding_id AND NEW.attempt_no=1,false) THEN
         RAISE EXCEPTION 'Lotpoging wijkt af van de exacte vormingsregistratie' USING ERRCODE='23514';
     END IF;
     IF EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.registration_id
@@ -44,4 +47,4 @@ BEGIN
         RAISE EXCEPTION 'Lotpoging vereist een aaneengesloten afgesloten historie' USING ERRCODE='23514';
     END IF;
     RETURN NEW;
-END $$;
+END $function$;

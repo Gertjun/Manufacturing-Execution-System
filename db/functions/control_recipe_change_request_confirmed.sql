@@ -1,9 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION control_recipe_change_request_confirmed(p_id uuid,p_batch uuid,p_kind text,p_code text,p_category text,p_class integer,
-    p_new jsonb,p_reason text,p_supersedes uuid,p_password text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_change_request_confirmed(p_id uuid, p_batch uuid, p_kind text, p_code text, p_category text, p_class integer, p_new jsonb, p_reason text, p_supersedes uuid, p_password text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; auth text; prev control_recipe_change%ROWTYPE; old_c control_recipe_change%ROWTYPE; cr control_recipe%ROWTYPE;
     j job_order%ROWTYPE; rev uuid; t jsonb; nv jsonb; fp text; ver uuid; rv uuid;
 BEGIN
@@ -38,7 +41,7 @@ BEGIN
         RAISE EXCEPTION 'Een instructieaanpassing vervangt geen open aanvraag' USING ERRCODE='22023';
     END IF;
     IF j.status<>'in_execution' THEN
-        RAISE EXCEPTION 'Alleen een gestarte batch; vóór de start de werkvrijgave intrekken en opnieuw vrijgeven' USING ERRCODE='55000';
+        RAISE EXCEPTION 'Alleen een gestarte batch; vóór de start de werkuitgifte intrekken en het werk opnieuw uitgeven' USING ERRCODE='55000';
     END IF;
     IF char_length(btrim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 2000 THEN
         RAISE EXCEPTION 'Een wijziging vereist een reden van 3 tot 2000 tekens' USING ERRCODE='23514';
@@ -82,4 +85,4 @@ BEGIN
         RETURN jsonb_build_object('status','activated','id',p_id,'fingerprint',fp,'revision',(SELECT revision FROM control_recipe_revision WHERE id=rv));
     END IF;
     RETURN jsonb_build_object('status','requested','id',p_id,'fingerprint',fp);
-END $$;
+END $function$;

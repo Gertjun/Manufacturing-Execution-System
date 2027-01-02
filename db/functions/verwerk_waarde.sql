@@ -35,7 +35,7 @@ BEGIN
                 SELECT 1 FROM operator o WHERE o.id=NEW.ingevoerd_door AND o.actief
                   AND authorization_permits(o.gebruiker_id,'inspection.record',NULL,v_reg.product_id,NULL)
                   AND (v_reg.lot_id IS NULL OR NOT EXISTS (
-                      SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+                      SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
                         AND NOT authorization_permits(o.gebruiker_id,'inspection.record',NULL,b.product_id,NULL)))
             ) THEN
                 RAISE EXCEPTION 'Veld % meet Kwaliteit; actuele MES-meetbevoegdheid vereist', v_veld.code USING ERRCODE='42501';
@@ -57,8 +57,8 @@ BEGIN
             NEW.grens_max := coalesce((v_cr->>'process_upper')::numeric, CASE WHEN v_cr->>'process_lower' IS NULL THEN (v_cr->>'specification_upper')::numeric END);
             NEW.tolerantie := NULL; NEW.tolerantie_soort := 'absoluut'; NEW.specificatie_id := NULL;
         ELSE
-        -- Grenzen kopiëren zoals ze nu gelden, voor het product van de batch of het lot (sinds 0019).
-        SELECT * INTO v_grens FROM grenzen_van(NEW.veld_id, v_reg.product_id);
+        -- D185: met een recept geldt nooit stil de algemene stapgrens; alleen een vastgestelde productspecificatie telt nog mee.
+        SELECT * INTO v_grens FROM registration_field_limits(NEW.stapregistratie_id, NEW.veld_id);
         NEW.grens_min := v_grens.grens_min;  NEW.grens_max := v_grens.grens_max;
         NEW.tolerantie := v_grens.tolerantie; NEW.tolerantie_soort := v_grens.tolerantie_soort;
         NEW.specificatie_id := (SELECT x.id FROM specificatie x JOIN specificatie_regel r ON r.specificatie_id = x.id
@@ -79,7 +79,7 @@ BEGIN
         END IF;
         IF NOT authorization_permits(NEW.gecorrigeerd_door,v_permission,NULL,v_reg.product_id,NULL)
            OR (v_reg.lot_id IS NOT NULL AND EXISTS (
-               SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+               SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
                  AND NOT authorization_permits(NEW.gecorrigeerd_door,v_permission,NULL,b.product_id,NULL))) THEN
             RAISE EXCEPTION 'Geen actuele MES-correctiebevoegdheid' USING ERRCODE='42501';
         END IF;

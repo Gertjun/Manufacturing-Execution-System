@@ -45,7 +45,7 @@ async function maakInhoud(db: Db, lotnummer: string) {
     `SELECT l.id, l.status,
             (SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.lot_id = l.id AND r.status = 'afgerond') AS gereed_op,
             coalesce((SELECT array_agg(b.batchnummer ORDER BY b.batchnummer) FROM batch b WHERE b.lot_id = l.id), '{}') AS batches,
-            coalesce((SELECT array_agg(DISTINCT p.code || ' ' || p.naam) FROM batch b JOIN product p ON p.id = b.product_id WHERE b.lot_id = l.id), '{}') AS producten,
+            coalesce((SELECT array_agg(DISTINCT p.code || ' ' || p.naam) FROM lot_scope_products(l.id) b JOIN product p ON p.id = b.product_id), '{}') AS producten,
             EXISTS (SELECT 1 FROM batch b WHERE b.lot_id = l.id AND b.status = 'afgekeurd') AS afgekeurd
        FROM lot l WHERE l.lotnummer = $1`,
     [lotnummer],
@@ -60,6 +60,13 @@ async function maakInhoud(db: Db, lotnummer: string) {
         JOIN waarde_actueel w ON w.stapregistratie_id=r.id
         JOIN veld v ON v.id=w.veld_id AND v.op_certificaat AND v.actief
        WHERE b.lot_id=$1
+      UNION ALL
+      SELECT l.id,v.id,control_recipe_registration(r.id)->'occurrence'->>'element_code'
+        FROM lot l
+        JOIN stapregistratie r ON r.lot_id=l.id AND r.status='afgerond'
+        JOIN waarde_actueel w ON w.stapregistratie_id=r.id
+        JOIN veld v ON v.id=w.veld_id AND v.op_certificaat AND v.actief
+       WHERE l.id=$1 AND l.direct_product_id IS NOT NULL
     )
     SELECT EXISTS (
       SELECT 1 FROM measured_applications
@@ -77,14 +84,16 @@ async function maakInhoud(db: Db, lotnummer: string) {
     // Alleen kenmerken van stappen in de route van het product, met de grenzen van dat product (D55).
     // Een meting die aan een specificatie is getoetst (#80), houdt de grenzen van die versie.
     `SELECT v.code AS veld, v.naam, s.code AS stap, s.niveau, v.eenheid, v.decimalen,
-            CASE WHEN m.specificatie_id IS NOT NULL THEN m.grens_min ELSE g.grens_min END::float AS spec_min,
-            CASE WHEN m.specificatie_id IS NOT NULL THEN m.grens_max ELSE g.grens_max END::float AS spec_max,
+            -- D185: is er volgens een recept gemeten, dan de grenzen van die meting; nooit stil de algemene stapgrens.
+            CASE WHEN m.specificatie_id IS NOT NULL OR m.by_recipe THEN m.grens_min ELSE g.grens_min END::float AS spec_min,
+            CASE WHEN m.specificatie_id IS NOT NULL OR m.by_recipe THEN m.grens_max ELSE g.grens_max END::float AS spec_max,
             m.nummer, m.gemeten::float AS waarde, m.markering
        FROM veld v JOIN processtap s ON s.id = v.processtap_id
        CROSS JOIN LATERAL grenzen_van(v.id, lot_product($1)) g
        LEFT JOIN LATERAL (
          SELECT DISTINCT ON (coalesce(r.batch_id, r.lot_id)) coalesce(b.batchnummer, l.lotnummer) AS nummer, w.gemeten, w.markering,
-                w.specificatie_id, w.grens_min, w.grens_max
+                w.specificatie_id, w.grens_min, w.grens_max,
+                registration_by_recipe(r.id) AS by_recipe
            FROM stapregistratie r
            JOIN waarde_actueel w ON w.stapregistratie_id = r.id AND w.veld_id = v.id
            LEFT JOIN batch b ON b.id = r.batch_id
@@ -94,6 +103,8 @@ async function maakInhoud(db: Db, lotnummer: string) {
        ) m ON true
       -- Zonder product: de standaardroute (alle processtappen, geen keuringsstappen, #80).
       WHERE v.op_certificaat AND v.actief AND in_route(lot_product($1), s.id)
+        -- D199: een rechtstreeks lot heeft alleen de stappen van zijn eigen lotcontract.
+        AND (NOT EXISTS (SELECT 1 FROM lot WHERE id = $1 AND direct_product_id IS NOT NULL) OR s.id IN (SELECT processtap_id FROM lot_execution_route($1)))
       ORDER BY s.volgorde, v.volgnummer, m.nummer`,
     [lot.id],
   );
@@ -104,6 +115,9 @@ async function maakInhoud(db: Db, lotnummer: string) {
       k = { veld: r.veld, naam: r.naam, stap: r.stap, niveau: r.niveau, eenheid: r.eenheid, decimalen: r.decimalen, spec_min: r.spec_min, spec_max: r.spec_max, resultaten: [], markeringen: [] } as never;
       kenmerken.push(k as never);
     }
+    // Verschillen de grenzen per batch (andere batchgrootte), dan is er niet één grens om te tonen; de beoordeling per meting blijft.
+    const shown = k as unknown as { spec_min: number | null; spec_max: number | null };
+    if (shown.spec_min !== r.spec_min || shown.spec_max !== r.spec_max) { shown.spec_min = null; shown.spec_max = null; }
     if (r.nummer !== null && r.waarde !== null) {
       k!.resultaten.push({ nummer: r.nummer, waarde: r.waarde });
       k!.markeringen.push(r.markering ?? "ok");

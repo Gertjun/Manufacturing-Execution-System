@@ -1,3 +1,4 @@
+import { persoonlijkeTransactie } from "../auth.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
@@ -23,6 +24,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             soort: Type.Union([Type.Literal("batch"), Type.Literal("lot")]),
             nummer: Type.String(),
             product: Type.Union([Type.Null(), Type.String()]),
+            product_name: Type.Optional(Type.Union([Type.Null(), Type.String()])),
             stap: Type.String(),
             stapnaam: Type.String(),
             recipe_phase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String() })])),
@@ -37,7 +39,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       lees(
         app.db,
         `SELECT k.id, r.id AS registratie_id, CASE WHEN r.batch_id IS NOT NULL THEN 'batch' ELSE 'lot' END AS soort,
-                coalesce(b.batchnummer, l.lotnummer) AS nummer, p.code AS product, s.code AS stap, s.naam AS stapnaam,
+                coalesce(b.batchnummer, l.lotnummer) AS nummer, p.code AS product, p.naam AS product_name, s.code AS stap, s.naam AS stapnaam,
                 control_recipe_registration(r.id)->'occurrence' AS recipe_phase,
                 coalesce(r.afgerond_op, k.aangemaakt_op) AS sinds,
                 (SELECT count(*) FROM veld v WHERE v.processtap_id = s.id AND v.actief AND v.verplicht AND v.gemeten_door = 'kwaliteit'
@@ -83,7 +85,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           return result?.status;
         });
         if (status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-        if (status !== "decided") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+        if (status !== "decided") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       } catch (e) {
         // Twee mensen van Kwaliteit op dezelfde keuring (#85): het eerste besluit telt; zeg wie dat nam.
         if (!String((e as Error).message).includes("al beslist")) throw e;
@@ -95,6 +97,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return (await registratieDetail(app.db, k.stapregistratie_id)) as never;
     },
   );
+
+  // D205: na hoeveel tijd een meting te laat is, per product en keuring. De database toetst het recht (inspection.decide).
+  const WaitLimit = Type.Object({ product_id: Type.String(), product: Type.String(), product_name: Type.String(), step_id: Type.String(), step: Type.String(), step_name: Type.String(),
+    inspection_step: Type.Boolean(), wait_minutes: Type.Integer(), change_no: Type.Union([Type.Null(), Type.Integer()]), can_change: Type.Boolean() });
+  app.get("/wachttijden", { preHandler: personalSession, schema: { tags: ["keuringen"],
+    description: "Per product en keuring na hoeveel minuten een meting van Kwaliteit te laat is; change_no null = de standaardtijd geldt.", response: { 200: Type.Array(WaitLimit) } } },
+    async (req) => (await lees<{ data: never }>(app.db, "SELECT inspection_wait_limit_list($1) AS data", [req.user.sub]))[0].data);
+  app.put("/wachttijden/:product/:step", { preHandler: personalSession, schema: { tags: ["keuringen"],
+    params: Type.Object({ product: Type.String({ format: "uuid" }), step: Type.String({ format: "uuid" }) }),
+    body: Type.Object({ expected_change_no: Type.Union([Type.Null(), Type.Integer({ minimum: 0 })]), wait_minutes: Type.Integer({ minimum: 5, maximum: 10080 }) }, { additionalProperties: false }),
+    response: { 200: Type.Object({ wait_minutes: Type.Integer(), change_no: Type.Integer() }) } } },
+    async (req) => persoonlijkeTransactie(app.db, req, async (tx) => (await tx.query("SELECT inspection_wait_limit_set($1,$2,$3,$4) AS data",
+      [req.params.product, req.params.step, req.body.expected_change_no, req.body.wait_minutes])).rows[0].data));
 };
 
 export default routes;

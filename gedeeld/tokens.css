@@ -23,13 +23,14 @@
 
   /* Aanraakdoelen */
   --doel-min: 44px;        /* kleinste klikbare zone */
-  --doel-klein: 36px;      /* zichtbare hoogte van een kleine knop; de klikzone blijft 44 px */
 
   /* Schermformaten (D64). Breekpunten staan in de media queries zelf (CSS kent daar geen variabelen):
      smal < 600 px (telefoon staand), middel 600–839 px (tablet staand), breed vanaf 840 px;
      laag: hoogte tot 500 px in liggende stand (telefoon liggend). */
   --marge-smal: var(--space-4);    /* zijmarge op een telefoon */
   --marge-middel: var(--space-5);  /* zijmarge op een tablet */
+  --bar-height: 56px;               /* vaste balk bovenaan (D203) */
+  --menu-width: 224px;              /* menu links in de portalen */
   --onderbalk-hoogte: 56px;        /* navigatie onderaan op een staande telefoon */
 
   /* Huisstijl B+ (D107/D114); actie, selectie en status blijven afzonderlijk. */
@@ -41,7 +42,6 @@
   --mes-actie-tekst: #b45309;
   --mes-actie-hover-tekst: #93410b;
   --mes-menu-actief: #1c416c;
-  --mes-tabel-rij: #f8fafb;
   --mes-focus-donker: #ffffff;
   --mes-kaart-radius: 8px;
   --mes-linkeraccent: 6px;
@@ -93,9 +93,6 @@
   --mes-grafiek-tol: #d49a45;
   --mes-grafiek-grens: #c76565;
   --mes-grafiek-reeks: #6588b2;
-  --mes-zone-1: #f1f8f4;
-  --mes-zone-2: #fcf1df;
-  --mes-zone-3: #fbecec;
   --mes-grafiek-setting: #6b7785;
   --grafiek-grijs: #7d8a99;
   --grafiek-grijs-donker: #5f6b7a;

@@ -25,6 +25,8 @@ const DATA = join(MAP, "data");
 const PGDATA = join(DATA, "pgdata");
 const BACKUPS = join(DATA, "backups");
 const BEWAAR_BACKUPS = 5;
+/** Punt 162 (D209): daarnaast de nieuwste back-up van elk van de laatste 7 dagen waarop is gestart. */
+const DAILY_BACKUPS = 7;
 const args = new Set(process.argv.slice(2));
 const demoHerstel = args.has("--demo-grants-herstellen");
 /** Bevinding 110: na het wisselen van de databasemap, tot de controle na het terugzetten geslaagd is. */
@@ -33,6 +35,15 @@ const VERSIE = existsSync(join(MAP, "VERSIE")) ? readFileSync(join(MAP, "VERSIE"
 
 const major = Number(process.versions.node.split(".")[0]);
 if (major < 20) stop(`Node.js ${process.versions.node} is te oud. Gebruik START.bat, of installeer Node.js 26 LTS (nodejs.org).`);
+
+// Bevinding 1: een half uitgepakt pakket geeft anders pas later een onbegrijpelijke fout.
+const contents = join(MAP, "inhoud.txt");
+if (existsSync(contents)) {
+  const missing = readFileSync(contents, "utf8").split(/\r?\n/).filter((f) => f && !existsSync(join(MAP, f)));
+  if (missing.length) stop(`Het pakket is niet volledig uitgepakt: ${missing.length === 1 ? "1 bestand ontbreekt" : `${missing.length} bestanden ontbreken`} (bijvoorbeeld ${missing[0]}).
+Pak de zip opnieuw uit naar een lege, korte map, bijvoorbeeld C:\\MES. Meldt Windows dat een pad te lang is, kies dan een kortere map.
+Je gegevens staan in de map data en het bestand instellingen.json; laat die staan of kopieer ze mee.`);
+}
 
 const require = createRequire(join(MAP, "server", "package.json"));
 const pg = require("pg");
@@ -83,7 +94,14 @@ function formatBytes(bytes) {
 }
 const backupDisplayPath = (name) => join("data", "backups", name);
 
-/** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5.
+/** De te bewaren namen: de laatste 5, plus de nieuwste van elke dag van de laatste 7 dagen met een back-up. `names` is nieuwste eerst. */
+function backupsToKeep(names) {
+  const newestOfDay = new Map();
+  for (const name of names) { const day = /^backup_(\d{4}-\d{2}-\d{2})/.exec(name)?.[1]; if (day && !newestOfDay.has(day)) newestOfDay.set(day, name); }
+  return new Set([...names.slice(0, BEWAAR_BACKUPS), ...[...newestOfDay.values()].slice(0, DAILY_BACKUPS)]);
+}
+
+/** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5 en één per dag van de laatste 7 dagen.
  *  Bevinding 108: eerst naar een tijdelijke map kopiëren en pas na een volledige kopie de echte naam geven,
  *  zodat een onvolledige kopie nooit als back-up telt en oudere goede back-ups pas daarna worden opgeruimd. */
 function maakBackup() {
@@ -110,7 +128,8 @@ function maakBackup() {
     stop(`De back-up is mislukt: ${e.message}\nEr is geen nieuwe back-up gemaakt en er zijn geen oudere back-ups verwijderd.\nControleer de vrije schijfruimte en de map data\\backups, en start daarna opnieuw.`);
   }
   const lijst = readdirSync(BACKUPS).filter((f) => f.startsWith("backup_")).sort().reverse();
-  for (const oud of lijst.slice(BEWAAR_BACKUPS)) rmSync(join(BACKUPS, oud), { recursive: true, force: true });
+  const keep = backupsToKeep(lijst);
+  for (const oud of lijst.filter((name) => !keep.has(name))) rmSync(join(BACKUPS, oud), { recursive: true, force: true });
   // Alleen bevestigen wat zeker is: de kopie is volledig gemaakt. Of hij terug te zetten is, toont pas een hersteltest.
   console.log(`Back-up gemaakt: ${backupDisplayPath(naam)} (${formatBytes(grootte)}).`);
   return { naam, start, grootte };
@@ -493,7 +512,8 @@ if (demoHerstel) {
 {
   const r = spawnSync(process.execPath, [join(MAP, "tools", "migreer.mjs"), "--instellingen", INSTELLINGEN], { encoding: "utf8" });
   if (r.status !== 0) stop(`Database bijwerken mislukt:\n${r.stdout}${r.stderr}`);
-  for (const x of r.stdout.split(/\r?\n/)) if (/^Migratie|uitgevoerd/.test(x)) console.log(x);
+  // Punt 62: één regel met de uitkomst; de losse stappen staan alleen bij een fout op het scherm.
+  for (const x of r.stdout.split(/\r?\n/)) if (/^Database bijgewerkt/.test(x)) console.log(x);
 }
 
 // Het migratieprogramma heeft mes_app en de expliciete grants ingericht.
@@ -536,6 +556,14 @@ if (restoreForLog) {
   } catch (e) {
     console.log(`Let op: de back-up ${restoreForLog.source} is teruggezet en gecontroleerd, maar het herstel is niet vastgelegd in het onderhoudslogboek (${e.message}). De database van daarvoor staat in ${join("data", restoreForLog.preservedDir)}.`);
   } finally { await c.end(); }
+}
+
+// Punt 61: back-ups waarvan de map is opgeruimd, horen niet meer in de lijst bij Beheer → Server.
+if (ingebouwd && existsSync(BACKUPS)) {
+  const c = await verbind(inst.db.database);
+  await c.query("UPDATE fabriek.onderhoud_log SET removed_at = now() WHERE soort = 'backup' AND removed_at IS NULL AND bestand <> ALL($1)", [readdirSync(BACKUPS)])
+    .catch((e) => console.log(`Let op: de lijst met back-ups kon niet worden bijgewerkt (${e.message}).`));
+  await c.end();
 }
 
 // Back-up van deze start vastleggen, zodat Beheer → Server hem toont.

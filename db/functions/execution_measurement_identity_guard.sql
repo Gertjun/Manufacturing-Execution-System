@@ -1,8 +1,11 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION execution_measurement_identity_guard()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.execution_measurement_identity_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE v_actor uuid; v_reg stapregistratie%ROWTYPE; v_permission text; v_quality boolean; v_correction boolean;
 BEGIN
     IF current_user = pg_get_userbyid((SELECT relowner FROM pg_class WHERE oid=TG_RELID)) OR NOT pg_has_role(current_user,'mes_app','MEMBER') THEN RETURN NEW; END IF;
@@ -35,11 +38,11 @@ BEGIN
     END IF;
     IF NOT authorization_permits(v_actor,v_permission,NULL,v_reg.product_id,NULL)
        OR (v_reg.lot_id IS NOT NULL AND EXISTS (
-          SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+          SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
            AND NOT authorization_permits(v_actor,v_permission,NULL,b.product_id,NULL))) THEN
         RAISE EXCEPTION 'Geen actuele meet- of correctiebevoegdheid' USING ERRCODE='42501';
     END IF;
     RETURN NEW;
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION execution_measurement_identity_guard() FROM PUBLIC;

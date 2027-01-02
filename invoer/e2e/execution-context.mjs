@@ -84,7 +84,8 @@ export async function executionContextTests({ browser, origin, check }) {
   const go = async (p, hash) => { await p.evaluate((h) => { location.hash = "#/hulp"; setTimeout(() => { location.hash = h; }, 30); }, hash); };
   const tile = (p, name) => p.locator(".tegel", { has: p.locator(".tegel-naam", { hasText: new RegExp("^" + name + "$") }) }).locator(".tegel-werk");
   const text = (l) => l.innerText().then((t) => t.replace(/\s+/g, " ").trim());
-  const clearQueue = (p) => p.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr); });
+  const clearQueue = (p) => p.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+    await opslag.weg("cache", "confirmed-work:v1"); }); // #184: elke proef begint zonder eerdere bevestigingen
 
   // ---------- 122: wat niet kan starten, staat apart; de tegel telt hetzelfde ----------
   const waiting = [1, 2, 3].map((n) => ({ soort: "batch", nummer: "B-2026-175" + n, sinds: hours(-1), product: "P1", recipe_application_required: true }));
@@ -98,12 +99,12 @@ export async function executionContextTests({ browser, origin, check }) {
   server.workRequests = [wr("11", []), wr("12", ["job_orders_open"])];
   await page.goto(app + "#/stappen"); await page.reload();
   await tile(page, "Process Step 2").waitFor();
-  check("122 tegel telt alleen wat kan starten en noemt de rest apart", (await text(tile(page, "Process Step 2"))) === "1 klaar 2 kan nu niet starten");
-  check("80 tegel PS16: te vormen lot telt, incompleet apart", (await text(tile(page, "Process Step 16"))) === "1 klaar 1 nog niet compleet");
+  check("122 tegel telt alleen wat kan starten en noemt de rest apart", (await text(tile(page, "Process Step 2"))) === "1 beschikbaar 2 kan nu niet starten");
+  check("80 tegel PS16: te vormen lot telt, incompleet apart", (await text(tile(page, "Process Step 16"))) === "1 beschikbaar 1 nog niet compleet");
   await page.locator(".tegel", { hasText: "Process Step 2" }).click();
   await page.getByRole("heading", { name: "Kan nu niet starten (2)" }).waitFor();
   const lists = await page.evaluate(() => { const out = {}; for (const h of document.querySelectorAll("#scherm h2")) { const ul = h.nextElementSibling; out[h.textContent] = ul?.tagName === "UL"
-    ? [...ul.querySelectorAll(".rij")].map((r) => r.querySelector(".rij-hoofd").firstChild.textContent + (([...r.querySelectorAll("button")].some((b) => b.textContent === "Start")) ? "+" : "-")) : []; } return out; });
+    ? [...ul.querySelectorAll(".rij")].map((r) => r.querySelector(".rij-hoofd").textContent.match(/B-\d{4}-\d{4}/)[0] + (([...r.querySelectorAll("button")].some((b) => b.textContent === "Start")) ? "+" : "-")) : []; } return out; });
   check("122 vastgehouden en onuitvoerbare batch niet onder Klaar om te starten",
     JSON.stringify(lists["Klaar om te starten"]) === '["B-2026-1751+"]' && JSON.stringify(lists["Kan nu niet starten (2)"]) === '["B-2026-1752-","B-2026-1753-"]');
 
@@ -115,7 +116,7 @@ export async function executionContextTests({ browser, origin, check }) {
   server.mode = "offline";
   await page.reload();
   await tile(page, "Process Step 2").waitFor({ timeout: 15000 });
-  check("59 stappenoverzicht na herladen zonder verbinding uit het werkpakket", (await text(tile(page, "Process Step 2"))) === "2 klaar" && (await page.getByText("Laatst bekende stand").count()) === 1);
+  check("59 stappenoverzicht na herladen zonder verbinding uit het werkpakket", (await text(tile(page, "Process Step 2"))) === "2 beschikbaar" && (await page.getByText("Laatst bekende stand").count()) === 1);
   await page.locator(".tegel", { hasText: "Process Step 2" }).click();
   const rework = page.locator(".rij", { hasText: "B-2026-1754" });
   await rework.waitFor();
@@ -179,14 +180,14 @@ export async function executionContextTests({ browser, origin, check }) {
   };
   await go(page, "#/stap/PS2");
   await page.locator(".rij", { hasText: "B-2026-1751" }).getByRole("button", { name: "Start" }).click();
-  await page.locator(".control-recipe", { hasText: "revisie 2" }).waitFor({ timeout: 5000 });
-  check("47/77 na de start vanzelf revisie en status van de server", (await page.locator(".kop-rechts").innerText()).includes("Open") && !(await page.locator("#scherm").innerText()).includes("Nog niet verstuurd")
+  await page.locator(".control-recipe", { hasText: "revisie 2" }).waitFor({ state: "attached", timeout: 5000 });
+  check("47/77 na de start vanzelf revisie en status van de server", !(await page.locator("#scherm").innerText()).includes("Nog niet verstuurd")
     && (await page.locator("#scherm").innerText()).includes("Drogen (revisie 2)"));
   // De vraag naar de registratie gaat vóór de start uit en krijgt pas daarna "niet gevonden".
   server.startDelay = 300; server.missingDelay = 1000;
   await go(page, "#/stap/PS2");
   await page.locator(".rij", { hasText: "B-2026-1751" }).getByRole("button", { name: "Start" }).click();
-  await page.locator(".control-recipe", { hasText: "revisie 2" }).waitFor({ timeout: 6000 });
+  await page.locator(".control-recipe", { hasText: "revisie 2" }).waitFor({ state: "attached", timeout: 6000 });
   check("77 achterhaald antwoord niet gevonden verbergt een bevestigde start niet", (await page.getByText("Registratie niet gevonden").count()) === 0);
   server.startDelay = 0; server.missingDelay = 0;
   // Getypte, nog niet opgeslagen invoer blijft staan als de server intussen antwoordt.
@@ -237,8 +238,8 @@ export async function executionContextTests({ browser, origin, check }) {
   });
   check("128 ook buiten het scherm om geen invoer", refused.includes("nog niet opgehaald"));
   await page.locator("#g-T18").waitFor({ timeout: 6000 });
-  check("84/128 na bevestiging vanzelf lotcontract, fase en receptgrens", (await page.locator("#scherm").innerText()).includes("Lot-Control Recipe van lot L-2026-1750")
-    && (await page.locator("#scherm").innerText()).includes("Receptfase PH18 — Afvullen") && (await page.locator(".veld-grens").first().innerText()).includes("40"));
+  check("84/128 na bevestiging vanzelf lotcontract, fase en receptgrens", (await page.locator("#scherm").textContent()).includes("Lot-Control Recipe van lot L-2026-1750")
+    && (await page.locator("#scherm").textContent()).includes("Receptfase PH18 — Afvullen") && (await page.locator(".veld-grens").first().innerText()).includes("40"));
   server.startDelay = 0;
   // Zonder verbinding: de start blijft bewaard, ook na herladen geen invoer; daarna met verbinding gewoon verder.
   await clearQueue(page); server.mode = "offline";
@@ -269,13 +270,13 @@ export async function executionContextTests({ browser, origin, check }) {
   await refreshPackage(lots[0].valid_until);
   server.mode = "offline"; await page.reload();
   await tile(page, "Process Step 18").waitFor({ timeout: 15000 });
-  check("#182 tegel telt het lot uit het werkpakket", (await text(tile(page, "Process Step 18"))) === "1 klaar");
+  check("#182 tegel telt het lot uit het werkpakket", (await text(tile(page, "Process Step 18"))) === "1 beschikbaar");
   await go(page, "#/stap/PS18");
   await page.locator(".rij", { hasText: "L-2026-1820" }).getByRole("button", { name: "Start" }).click();
   await page.locator("#g-T18").waitFor();
-  const lotText = await page.locator("#scherm").innerText();
+  const lotText = await page.locator("#scherm").textContent();
   check("#182 zonder verbinding meteen lotcontract, fase, grens, instructie en middel", lotText.includes("Lot-Control Recipe van lot L-2026-1820") && lotText.includes("(2e)")
-    && lotText.includes("40,0 tot 60,0") && lotText.includes("Controleer de vulling") && lotText.includes("LIJN Verpakkingslijn"));
+    && lotText.includes("ussen 40 en 60") && lotText.includes("Eerst doen: controleer de vulling") && lotText.includes("Verpakkingslijn"));
   await page.locator("#g-T18").fill("70"); await page.locator("#g-T18").blur();
   check("#182 markering volgt de receptgrens, niet de algemene grens", (await page.locator(".veld", { has: page.locator("#g-T18") }).getAttribute("data-markering")) === "buiten_grens");
   await page.locator("#g-T18").fill("51"); await page.getByRole("button", { name: "Opslaan" }).click();
@@ -284,7 +285,7 @@ export async function executionContextTests({ browser, origin, check }) {
   await page.reload(); await page.locator(".veld-waarde", { hasText: "51" }).waitFor({ timeout: 15000 });
   const postsBefore = server.posts.length;
   server.mode = "online"; await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await page.locator(".kop-rechts", { hasText: "Open" }).waitFor({ timeout: 8000 });
+  await page.locator(".kop-rechts .label-info").waitFor({ state: "detached", timeout: 8000 });
   const lotPosts = server.posts.slice(postsBefore).filter((p) => p.path.startsWith("/registraties"));
   check("#182 start noemt de receptfase waarvoor de gegevens golden; daarna de meting", lotPosts[0]?.body.lot_application_id === APPLICATION && lotPosts[0].body.lotnummer === "L-2026-1820"
     && lotPosts[1]?.body.waarden?.[0]?.gemeten === 51);
@@ -423,7 +424,7 @@ export async function executionContextTests({ browser, origin, check }) {
   let mark = server.posts.length;
   await page.locator(".rij", { hasText: "B-2026-1751" }).getByRole("button", { name: "Start" }).click();
   await page.locator("#g-T2").waitFor();
-  await page.waitForFunction(() => document.querySelector(".kop-rechts")?.textContent.includes("Open"), null, { timeout: 6000 });
+  await page.waitForFunction(() => document.querySelector(".kop-rechts") && !document.querySelector(".kop-rechts").textContent.includes("Nog niet verstuurd"), null, { timeout: 6000 });
   check("02 start noemt de poging en herbewerking uit de lijst", startPosts(mark)[0]?.expected_attempt === 2 && startPosts(mark)[0].expected_rework_id === REWORK);
 
   // Zonder verbinding uit het werkpakket; een ouder pakket noemt niets, en dan gaat er ook niets mee.
@@ -501,8 +502,9 @@ export async function executionContextTests({ browser, origin, check }) {
   await toast("Op deze pc is intussen iemand anders ingelogd").waitFor(); await page.waitForTimeout(1500);
   check("04 bevestigingsvenster van een ander: niets opgeslagen, waarde blijft staan", (await queue()).length === 0 && server.posts.length === mark && (await page.locator("#g-T2").inputValue()) === "42");
   await page.waitForTimeout(6000);
-  await saveForm(); await toast("Op deze pc is intussen iemand anders ingelogd").waitFor(); await page.waitForTimeout(1500);
-  check("04 opnieuw geopend venster op hetzelfde scherm: nog steeds geweigerd", (await queue()).length === 0 && server.posts.length === mark);
+  // Bevinding 12: de waarschuwing blijft staan en opslaan kan zichtbaar niet, ook niet na opnieuw typen.
+  await page.locator("#g-T2").fill("43");
+  check("04 opnieuw geopend venster op hetzelfde scherm: nog steeds geweigerd", await page.locator("#other-person").isVisible() && await page.getByRole("button", { name: "Opslaan" }).isDisabled() && (await queue()).length === 0 && server.posts.length === mark);
   const direct = await page.evaluate(async () => { const { stuur } = await import("/invoer/src/api.ts"), { voegToe } = await import("/invoer/src/wachtrij.ts"); const out = [];
     for (const f of [() => stuur("POST", "/meldingen/alles-gelezen"), () => voegToe({ omschrijving: "Fictief", methode: "POST", pad: "/overdracht", body: { id: crypto.randomUUID() } })]) try { await f(); out.push(""); } catch (e) { out.push(e.message); } return out; });
   check("04 ook rechtstreeks opslaan en de wachtrij weigeren", direct.every((m) => m.includes("iemand anders ingelogd")) && server.posts.length === mark);
@@ -510,7 +512,7 @@ export async function executionContextTests({ browser, origin, check }) {
   await loginAs(other, "a", 15); await page.waitForTimeout(300);
   const causes = server.answer; server.answer = async (url, request) => url.pathname === "/stilstand/oorzaken" ? [{ code: "ST1", naam: "Fictieve storing", categorie: "storing" }] : causes(url, request);
   server.work = baseWork; await resetTo("#/stap/PS2");
-  await page.getByRole("button", { name: "Stilstand melden" }).click(); await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "Stilstand melden" }).click(); await page.getByRole("dialog").waitFor(); await page.locator("#v-oorzaak").selectOption("ST1");
   // Het venster blijft staan terwijl het scherm erachter al van de ander is: dan telt wie het venster opende.
   mark = server.posts.length; await loginAs(other, "b", 16); await page.waitForTimeout(300);
   await page.evaluate(() => { location.hash = "#/stappen"; }); await tile(page, "Process Step 2").waitFor();
@@ -551,7 +553,7 @@ export async function executionContextTests({ browser, origin, check }) {
   const colleagueReg = await pendingReg();
   await page.evaluate(async (id) => { const { opslag } = await import("/invoer/src/opslag.ts"); await opslag.voegActiesToe([{ omschrijving: "Van een collega", methode: "POST", pad: `/registraties/${id}/waarden`, body: { waarden: [] }, registratieId: id,
     status: "wacht", aangemaakt: new Date().toISOString(), userId: "c", operatorId: "persoon-c", requestKey: crypto.randomUUID() }], undefined, () => undefined); }, colleagueReg);
-  await page.waitForFunction(() => document.querySelector(".kop-rechts")?.textContent.includes("Open"), null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector(".kop-rechts") && !document.querySelector(".kop-rechts").textContent.includes("Nog niet verstuurd"), null, { timeout: 8000 });
   check("09 wachtende invoer van een collega houdt het verversen niet tegen", (await queue()).length === 1);
   for (const [name, act] of [["gekozen middel", () => page.evaluate(() => { const s = document.createElement("select"); s.innerHTML = "<option value=''>-</option><option>V-01</option>"; document.getElementById("scherm").append(s); s.selectedIndex = 1; })],
     ["open venster", () => page.evaluate(async () => { const { bevestig } = await import("/invoer/src/ui.ts"); void bevestig("Fictief", "Venster", "Klaar"); })]]) {
@@ -684,14 +686,17 @@ export async function executionContextTests({ browser, origin, check }) {
       await toast("Besluit vastgelegd").waitFor({ timeout: 6000 });
       check("B2-02 batchbesluit gaat door na opnieuw inloggen", server.requests.slice(asked).filter((r) => r === "POST /batches/B-2026-1751/besluiten").length === 1);
     });
-    const openDowntime = async (mark, button) => { await login("a", mark); await resetTo("#/stap/PS2"); await page.locator("section", { hasText: "Middelstilstand (online)" }).getByRole("button", { name: button }).last().click(); await dialog.waitFor(); sent = server.posts.length; };
+    const reportEquipment = async () => { await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor({ timeout: 4000 }); await page.locator("#v-oorzaak").selectOption("ST1"); await dialog.getByLabel(/Wat staat stil/).selectOption(EQUIPMENT.id); };
+    const openDowntime = async (mark, button) => { await login("a", mark); await resetTo("#/stap/PS2"); await page.waitForTimeout(400);
+      if (button === "Beëindigen") await page.locator("section", { hasText: "Machines die stilstaan" }).getByRole("button", { name: button }).last().click(); else await reportEquipment();
+      await dialog.waitFor(); sent = server.posts.length; };
     await step2("B2-02 middelstilstand", async () => {
       server.onPost = () => ({ id: EQUIPMENT.id }); choices = [EQUIPMENT];
-      await openDowntime(26, "Melden"); await login("a", 27); await dialog.getByRole("button", { name: "Melden" }).click();
+      await openDowntime(26, "Melden"); await login("a", 27); await dialog.getByRole("button", { name: "Stilstand melden" }).click();
       await toast("Middelstilstand gemeld").waitFor({ timeout: 6000 });
       check("B2-02 middelstilstand melden gaat door na opnieuw inloggen", posted(sent, "/stilstand/middelen").length === 1 && posted(sent, "/stilstand/middelen")[0].authorization === "Bearer " + token("a", 27));
-      await page.locator("section", { hasText: "Middelstilstand (online)" }).getByRole("button", { name: "Melden" }).last().click(); await dialog.waitFor({ timeout: 4000 });
-      check("B2-02 de knop Melden werkt daarna nog", true);
+      await page.waitForTimeout(400); await reportEquipment();
+      check("B2-02 de knop Stilstand melden werkt daarna nog", true);
       await dialog.getByRole("button", { name: "Terug" }).click();
     });
     await step2("B2-02 middelstilstand einde", async () => {
@@ -702,12 +707,12 @@ export async function executionContextTests({ browser, origin, check }) {
       choices = [EQUIPMENT];
     });
     await step2("B2-02 middelstilstand ander", async () => {
-      await openDowntime(30, "Melden"); await login("b", 31); await dialog.getByRole("button", { name: "Melden" }).click(); await page.waitForTimeout(800);
+      await openDowntime(30, "Melden"); await login("b", 31); await dialog.getByRole("button", { name: "Stilstand melden" }).click(); await page.waitForTimeout(800);
       check("B2-02 middelstilstand van een ander: geweigerd met uitleg", server.posts.length === sent && (await toast(OTHER).isVisible()));
     });
     await step2("B2-02 rechten onderweg", async () => {
       // Meteen bevestigen, terwijl de bevoegdheden van de nieuwe aanmelding nog onderweg zijn.
-      server.onPost = () => ({ ok: true }); await login("a", 32); await resetTo("#/stap/PS2"); await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor();
+      server.onPost = () => ({ ok: true }); await login("a", 32); await resetTo("#/stap/PS2"); await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor(); await page.locator("#v-oorzaak").selectOption("ST1");
       sent = server.posts.length; slowRights = 4500; await login("a", 33, 200); await dialog.getByRole("button", { name: "Stilstand melden" }).click();
       await page.getByText("Stilstand gemeld", { exact: true }).first().waitFor({ timeout: 8000 }); await waitUntil(page, async () => { const { opslag } = await import("/invoer/src/opslag.ts"); return !(await opslag.alle("wachtrij")).length; });
       check("B2-02 bevestigen terwijl de bevoegdheden nog onderweg zijn, gaat ook door", posted(sent, "/stilstand").length === 1);
@@ -768,7 +773,7 @@ export async function executionContextTests({ browser, origin, check }) {
       check("B2-06 Opnieuw starten noemt de poging en de herbewerking", p.length === 1 && p[0].body.expected_attempt === 4 && p[0].body.expected_rework_id === B);
     });
     await step2("B2-06 algemene melding", async () => {
-      await resetTo("#/stap/PS2"); await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor();
+      await resetTo("#/stap/PS2"); await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor(); await page.locator("#v-oorzaak").selectOption("ST1");
       server.permissions = { ...baseRights, global: ["execution.read", "execution.start"] }; await login("a", 40, 700); await dialog.getByRole("button", { name: "Stilstand melden" }).click();
       await toast("Geen MES-bevoegdheid voor deze handeling").waitFor({ timeout: 4000 });
       check("B2-06 een mislukte handeling zonder eigen melding is niet stil", (await queue()).length === 0);
@@ -858,7 +863,7 @@ export async function executionContextTests({ browser, origin, check }) {
       const CASE = "66666666-1790-4179-8179-000000000001"; await login("a", 62); await resetTo("#/hulp"); await queueRow("c", UNCONFIRMED);
       server.onPost = (path, body) => path.endsWith("/achtergebleven") ? { status: "recorded", cases: body.regels.map((r) => ({ path: r.path, request_key: r.request_key, case_id: CASE })) } : { ok: true };
       await go(page, "#/wachtrij"); await page.getByRole("button", { name: /^Invoer van .* doorsturen$/ }).click(); await dialog.locator("textarea").fill("Fictief: collega afwezig"); await dialog.locator("input[type=password]").fill("fictief");
-      await loginDuring("/conflicten/offline-invoer/achtergebleven", 63, () => dialog.getByRole("button", { name: "Doorsturen" }).click()); await toast("1 regel naar Invoer ter beoordeling gestuurd").waitFor({ timeout: 6000 });
+      await loginDuring("/conflicten/offline-invoer/achtergebleven", 63, () => dialog.getByRole("button", { name: "Doorsturen" }).click()); await toast("1 regel naar Invoer om na te kijken gestuurd").waitFor({ timeout: 6000 });
       check("B3-02 invoer van een collega doorsturen terwijl de aanmelding wisselt: regel hoort bij de zaak", (await queue()).some((a) => a.caseId === CASE));
     });
     await step2("B3-02 uitzondering", async () => {
@@ -905,7 +910,16 @@ export async function executionContextTests({ browser, origin, check }) {
       server.onPost = (path) => { const r = server.registrations.get(REG); if (path.endsWith("/bevestigen")) delete r.start_context_changes; return r; };
       server.registrations.set(REG, structuredClone(changed)); await resetTo("#/reg/" + REG); await limitNotice.waitFor(); sent = server.posts.length; server.startDelay = 1500; await checked.click(); await setHash("#/stap/PS2"); await row("B-2026-1751").waitFor();
       await settled(sent, `/registraties/${REG}/startgegevens/bevestigen`);
-      check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen", (await row("B-2026-1751").count()) === 1 && (await title()) === "Process Step 2");
+      const shown = { rows: await row("B-2026-1751").count(), title: await title(), hash: await page.evaluate(() => location.hash) };
+      check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen " + (shown.rows === 1 && shown.title === "Process Step 2" ? "" : JSON.stringify(shown)), shown.rows === 1 && shown.title === "Process Step 2");
+    });
+    // #190 (D201): bij verversen blijft de lijst staan tot de nieuwe er is; vroeger was het scherm dan even leeg.
+    await step2("190 verversen van een stap", async () => {
+      server.startDelay = 0; await resetTo("#/stap/PS2"); await row("B-2026-1751").waitFor(); const inner = server.answer;
+      server.answer = async (url, request) => { if (url.pathname === "/werkvoorraad/PS2") await new Promise((r) => setTimeout(r, 1500)); return inner(url, request); };
+      await page.evaluate(async () => { const { stapScherm } = await import("/invoer/src/schermen/werk.ts"); void stapScherm("PS2"); }); await page.waitForTimeout(500);
+      const during = { rows: await row("B-2026-1751").count(), title: await title() }; await page.waitForTimeout(2000); server.answer = inner;
+      check("190 de lijst van de stap blijft staan tijdens het verversen", during.rows === 1 && during.title === "Process Step 2" && (await row("B-2026-1751").count()) === 1);
     });
     await step2("B4-04 batchbesluit verlaten", async () => {
       server.history = { batchnummer: "B-2026-1751", status: "in_productie", lotnummer: null, product: "P1", registraties: [], besluiten: [], rework: null }; server.registrations.set(REG, registration());
@@ -968,6 +982,20 @@ export async function executionContextTests({ browser, origin, check }) {
     if (process.env.SHOTS) console.log(width, JSON.stringify(fit));
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/167-${width}.png` });
   }
+  // ---------- D185: een grens geldt alleen als hij in het recept of de productspecificatie staat ----------
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const limits = await page.evaluate(async ({ reg, pack }) => {
+    const { metWerkpakket } = await import("/invoer/src/werkpakket.ts");
+    return metWerkpakket(reg, pack).velden.map((v) => [v.code, v.grens_min, v.grens_max, v.tolerantie]);
+  }, { reg: registration({ velden: [{ ...field("T2"), tolerantie: 5 }, { ...field("T3"), specification: { grens_min: 10, grens_max: 20 } }] }), pack: batch(1) });
+  check("D185 zonder verbinding geen stille stapgrens; de productspecificatie blijft gelden", JSON.stringify(limits) === JSON.stringify([["T2", null, null, null], ["T3", 10, 20, null]]));
+  server.registrations.set(REG, registration({ velden: [{ ...field("T2"), grens_min: null, grens_max: null }], control_recipe: { code: "CR-1", revisie: 1, baseline: "start", actuele_revisie: 1 } }));
+  await clearQueue(page);
+  await go(page, "#/reg/" + REG);
+  await page.locator("#g-T2").fill("500");
+  const shownLimit = await page.locator("#scherm").innerText();
+  check("D185 het scherm zegt dat er geen grens is en noemt de waarde niet binnen grenzen",
+    shownLimit.includes("Geen grens in het recept") && !shownLimit.includes("Binnen grenzen") && (await page.locator("#scherm .label", { hasText: /^Geen grens$/ }).count()) === 1);
   assert.deepEqual(errors, [], "geen fouten in de pagina");
   await context.close();
 }

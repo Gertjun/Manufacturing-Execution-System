@@ -106,6 +106,16 @@ export async function logOnderhoud(inst, regel) {
   }
 }
 
+/** Zet bij opgeruimde back-ups dat het bestand weg is, zodat Beheer → Server ze niet meer noemt (punt 61). Niet fataal. */
+export async function markRemovedBackups(client, names) {
+  if (!names.length) return;
+  try {
+    await client.query("UPDATE fabriek.onderhoud_log SET removed_at = now() WHERE soort = 'backup' AND removed_at IS NULL AND bestand = ANY($1)", [names]);
+  } catch (e) {
+    console.error(`Let op: opgeruimde back-ups konden niet worden bijgewerkt in het onderhoudslogboek (${e.message}).`);
+  }
+}
+
 export function tijdstempel(d = new Date()) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;

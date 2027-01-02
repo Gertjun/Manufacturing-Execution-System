@@ -76,7 +76,7 @@ try {
     check("Geen geweigerde acties opgeslagen", (await opslag.alle("wachtrij")).length === 0);
 
     // F4-115-G: echte operatorcomponent, zonder echte accounts/server.
-    const { middelstilstandBlok } = await import("/invoer/src/schermen/werk.ts");
+    const { middelstilstandBlok, stilstandMelden } = await import("/invoer/src/schermen/werk.ts");
     const step={code:"PS1",naam:"Reactie",soort:"proces"};
     const eq={id:reg.id,code:"FICT-E",name:"Fictief middel",open_downtime_id:null};
     const sent=[];
@@ -116,16 +116,20 @@ try {
     };
     const button=(root,name)=>[...root.querySelectorAll("button")].find(b=>b.textContent===name);
     const openDialog=async()=>{
-      button(screen,"Melden").click();
+      void stilstandMelden(step,false,()=>refreshes++);
       await wait(()=>document.querySelector("dialog[open]"));
-      return document.querySelector("dialog[open]");
+      const open=document.querySelector("dialog[open]");
+      const what=open.querySelector("#v-wat");
+      if(what)what.value=eq.id;
+      open.querySelector("#v-oorzaak").value="STOR"; // bevinding 108: de oorzaak staat niet meer vooraf ingevuld
+      return open;
     };
     try{
       await render();
-      check("F4-115-G actuele middelkeuze",!!button(screen,"Melden")&&choiceReads===1);
       const d=await openDialog();
+      check("F4-115-G actuele middelkeuze in de ene ingang voor stilstand (D187)",choiceReads===1&&!screen.querySelector("section")&&[...d.querySelector("#v-wat").options].map(o=>o.textContent).join("|")==="De hele stap Reactie|Middel FICT-E — Fictief middel");
       d.querySelector("#v-toelichting").value="Fictieve storing";
-      button(d,"Melden").click();
+      button(d,"Stilstand melden").click();
       await wait(()=>refreshes===1);
       check("F4-115-G onzeker antwoord geen succesmelding",sent.length===1&&document.getElementById("melding").textContent.includes("Uitkomst onzeker"));
       await render();
@@ -150,21 +154,25 @@ try {
       const changed=await openDialog();
       sessie.token=token("b");
       await vernieuwRechten();
-      button(changed,"Melden").click();
+      button(changed,"Stilstand melden").click();
       await wait(()=>!document.querySelector("dialog[open]"));
       await new Promise(r=>setTimeout(r,30));
       check("F4-115-G sessiewisseling weigert oude melding",sent.length===3);
       sessie.token=aToken;await vernieuwRechten();
       fresh=false;
       await render();
-      check("F4-115-G geen gecachete middelkeuze offline",!button(screen,"Melden")&&screen.textContent.includes("Geen verbinding"));
+      const offline=await openDialog();
+      check("F4-115-G geen gecachete middelkeuze offline",!offline.querySelector("#v-wat")&&offline.textContent.includes("Een middel melden kan alleen met verbinding")&&!screen.querySelector("section")); // bevinding 5: zonder verbinding geen blok over machines
+      button(offline,"Terug").click();
       check("F4-115-G geen middelactie in IndexedDB",(await opslag.alle("wachtrij")).length===0);
       // Phase 4 review: no resource context for this workstation (403) is not an operator error.
       // Windows-hertest 6.1 bevinding 7 / D156: explain it instead of hiding the block.
       fresh=true;noContext=true;
       const reads=choiceReads;
       await render();
-      check("F4-116.5 geen middelencontext: uitleg zonder foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&screen.textContent.includes("geen middel aan deze pc gekoppeld")&&!button(screen,"Melden"));
+      const none=await openDialog();
+      check("F4-116.5 geen middelencontext: uitleg zonder foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&none.textContent.includes("geen machine gekoppeld")&&!none.querySelector("#v-wat"));
+      button(none,"Terug").click();
       noContext=false;
     }finally{
       window.fetch=originalFetch;
@@ -556,7 +564,7 @@ try {
       const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
       await registratieScherm(reg.id);
       check("H1-T02 detail toont weigering en uitweg zonder invoervelden",
-        screen.querySelector("h1")?.textContent === "Start geweigerd" &&
+        screen.querySelector("h1")?.textContent.startsWith("Start geweigerd") &&
         screen.querySelector('[role="alert"]')?.textContent.includes("Revisie gewijzigd") &&
         screen.querySelector('a[href="#/wachtrij"]') !== null && !screen.querySelector("input"));
       for (const action of pending) await opslag.weg("wachtrij", action.volgnr);
@@ -815,7 +823,7 @@ try {
           const { beslisKeuring, REVIEW_PENDING_MESSAGE } = await import("/invoer/src/registraties.ts");
           const regY = "eeeeeeee-eeee-4eee-8eee-000000001771", caseOpen = "aaaaaaaa-1777-4177-8177-000000000001", caseClosed = "aaaaaaaa-1777-4177-8177-000000000002";
           const colleague = (caseIdValue, n) => addRow({ pad: "/registraties/"+regY+"/waarden", registratieId: regY, body: { waarden: [{ veldcode: "P", gemeten: n }] },
-            status: "beoordeling", fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd", userId: "b", operatorId: "persoon-b",
+            status: "beoordeling", fout: "Door een ploegleider naar Invoer om na te kijken gestuurd; wordt niet verstuurd", userId: "b", operatorId: "persoon-b",
             operatornaam: "Fictieve collega", requestKey: "eeeeeeee-eeee-4eee-8eee-00000000177" + n, caseId: caseIdValue, caseStatus: "open" });
           const rOpen = await colleague(caseOpen, 1), rClosed = await colleague(caseClosed, 2);
           // G-170-B1 V04: de optimistische kopie van de collega moet na het archiveren ongeldig zijn.
@@ -2495,7 +2503,7 @@ try {
   await leaveScreenTests({ browser, origin, check: (naam, ok) => { assert.ok(ok, naam); results.push("D181 " + naam); } });
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 609, `aantal controles ${results.length}`);
+  assert.equal(results.length, 615, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

@@ -41,11 +41,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["nalevering"],
         description:
           "Een stap van papier nainvoeren: starten en afronden met de tijden van het papier, met de waarden en grondstoffen. " +
-          "In de lot-stap is nummer het nieuwe lotnummer en batches de 4 batchnummers. Kan alleen met verbinding (niet via de wachtrij).",
+          "Een lot vormen kan niet van papier (D191). Kan alleen met verbinding (niet via de wachtrij).",
         body: Type.Object({
           stapcode: StapCode,
-          nummer: Type.String({ pattern: "^[BL]-[0-9]{4}-[0-9]{4}$", description: "Batchnummer, of lotnummer bij een lotstap" }),
-          batches: Type.Optional(Type.Array(BatchNummer, { minItems: 4, maxItems: 4, description: "Alleen in de lot-stap" })),
+          nummer: Type.String({ pattern: "^(B-[0-9]{4}-[0-9]{4}|(?!B-)[A-Z][A-Z0-9-]{2,29})$", description: "Batchnummer, of lotnummer bij een lotstap" }),
+          batches: Type.Optional(Type.Array(BatchNummer, { minItems: 4, maxItems: 4, description: "Niet meer gebruikt (D191)" })),
           pc: Type.String({ format: "uuid" }),
           operator: Type.String({ format: "uuid", description: "Wie het op papier deed" }),
           begin: Type.String({ format: "date-time" }),
@@ -70,7 +70,6 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (Object.hasOwn(b, "control_recipe_revisie_id") || Object.hasOwn(b, "control_recipe_stap_id"))
         throw new ApiFout(400, "Een expliciete recepttoepassing wordt bij papieren nalevering nog niet ondersteund");
       const [stap] = await lees<{ is_lot_stap: boolean }>(app.db, "SELECT is_lot_stap FROM processtap WHERE code = $1", [b.stapcode]);
-      if (stap?.is_lot_stap && !b.batches) throw new ApiFout(400, "Geef de 4 batchnummers van het lot");
       const id = await invoerTransactie(app.db, req, async (tx) => {
         const { rows } = await tx.query(
           "SELECT execution_paper_entry($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) AS id",

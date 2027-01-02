@@ -3,13 +3,12 @@
 
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_read(p_job uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
-DECLARE actor uuid; j job_order%ROWTYPE; w work_request%ROWTYPE; product uuid; cr control_recipe%ROWTYPE;
+DECLARE actor uuid; j job_order%ROWTYPE; product uuid; cr control_recipe%ROWTYPE;
 BEGIN
     actor:=execution_transaction_actor();
     SELECT * INTO j FROM job_order WHERE id=p_job;
-    SELECT * INTO w FROM work_request WHERE id=j.work_request_id;
-    SELECT product_id INTO product FROM production_order WHERE id=w.production_order_id;
-    IF j.id IS NULL OR NOT planning_can_read(actor,w.hierarchy_id,product) THEN
+    SELECT product_id INTO product FROM production_order WHERE id=j.production_order_id;
+    IF j.id IS NULL OR NOT planning_can_read(actor,j.hierarchy_id,product) THEN
         RAISE EXCEPTION 'Geen actuele planningsinzage voor deze batch' USING ERRCODE='42501';
     END IF;
     SELECT * INTO cr FROM control_recipe WHERE job_order_id=p_job;

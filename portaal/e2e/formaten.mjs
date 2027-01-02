@@ -4,8 +4,10 @@ import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // en dat het invoerscherm op een staande telefoon de navigatie onderaan heeft.
 // Gebruik: node e2e/formaten.mjs   (start zelf de API op poort 3472; vraagt de vaste testdata uit tools/pakket/testdata.sql)
 import { spawn } from "node:child_process";
+import pg from "pg";
 import { chromium } from "playwright-core";
 import { FORMATEN, BASISFORMATEN } from "../../tests/screen-formats.mjs";
+import { screenRoutes } from "../../tests/screen-routes.mjs";
 
 const formaatModus = process.env.MES_SCREEN_FORMATS ?? "uitgebreid";
 if (!["basis","uitgebreid"].includes(formaatModus)) throw new Error("Onbekende formaatmodus: "+formaatModus);
@@ -24,25 +26,11 @@ const check = (naam, ok, extra = "") => {
   if (!ok) fouten++;
 };
 
-const ROUTES = {
-  kwaliteit1: ["#/", "#/kwaliteit/overzicht", "#/kwaliteit/beoordelen", "#/kwaliteit/lotpaspoort", "#/kwaliteit/lotpaspoort/L-2026-0131",
-    "#/kwaliteit/certificaat/L-2026-0131", "#/kwaliteit/batch/B-2026-0235", "#/kwaliteit/grondstoffen", "#/kwaliteit/regelkaarten",
-    "#/kwaliteit/regelkaarten/S18.3", "#/kwaliteit/afwijkingen", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
-  ploegleider1: ["#/", "#/productie/overzicht", "#/productie/stap/PS3", "#/productie/doorlooptijden", "#/productie/week", "#/productie/correcties", "#/productie/offline-invoer", "#/productie/receptwijzigingen", "#/productie/uitvoering",
-    "#/productie/overdracht", "#/productie/stilstand", "#/nainvoeren", "#/nainvoeren/formulier/PS3", "#/hulp", "#/wachtwoord"],
-  planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/lots", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],
-  beheerder1: ["#/beheer/accounts", "#/beheer/pcs", "#/beheer/logboek", "#/beheer/startblokkades", "#/beheer/server"],
-  "mes.engineer": ["#/engineering/overzicht", "#/engineering/materialen", "#/engineering/eenheden", "#/engineering/recepten", "#/engineering/beoordelingen", "#/engineering/regelkaarten", "#/engineering/regelkaarten/S3.2", "#/beheer/stappen", "#/beheer/grondstoffen"],
-  productiemanager1: ["#/beheer/operators", "#/beheer/ploegen", "#/beheer/oorzaken", "#/kwaliteit/herbewerkingen"],
-  // Phase 4 (#114-#116): Maintenance screens and security scope mapping against the real backend.
-  "mes.maintenance": ["#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
-  "mes.security.a": ["#/beheer/scopemapping"],
-  // #120.6: wijzigingen Control Recipe voor goedkeurders (aanvrager: ploegleider1 hierboven).
-  "mes.eng.approver": ["#/engineering/receptwijzigingen"],
-  "mes.quality.approver": ["#/kwaliteit/receptwijzigingen"],
-  scherm1: ["#/wandscherm"],
-};
-const INVOER = ["#/stappen", "#/stap/PS3", "#/zoek", "#/zoek/B-2026-0235", "#/overdracht", "#/wachtrij", "#/hulp", "#/stap/PS16"];
+const db = new pg.Client({ connectionString: DB });
+await db.connect();
+const { portal: ROUTES, input: invoerKoppen } = await screenRoutes(async (sql) => (await db.query(sql)).rows);
+await db.end();
+const INVOER = Object.keys(invoerKoppen);
 
 const api = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
   cwd: new URL("../../api/", import.meta.url).pathname,
@@ -102,14 +90,25 @@ try {
     await page.locator(".tabel tbody tr").first().waitFor();
     const weergave = await page.locator(".tabel tbody tr").first().evaluate((tr) => getComputedStyle(tr).display);
     const kop = await page.locator(".tabel tbody td").first().evaluate((td) => getComputedStyle(td, "::before").content);
-    if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Laatste vastlegging"), `${weergave} ${kop}`);
+    if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Wanneer"), `${weergave} ${kop}`);
     else check("Tabel als gewone tabel", weergave === "table-row", weergave);
+
+    // D203: de vaste balk past in elk formaat; naam, Meldingen, Hulp en Afmelden zijn altijd te bereiken.
+    const topbar = page.locator("#topbar");
+    const outside = () => page.evaluate((w) => [...document.querySelectorAll(".topbar :is(a, button)")].filter((x) => x.getClientRects().length && (x.getBoundingClientRect().right > w + 1 || x.getBoundingClientRect().left < 0)).map((x) => x.textContent.trim()), f.width);
+    check("Vaste balk: alles binnen beeld", (await outside()).length === 0, (await outside()).join(", "));
+    await topbar.locator(".account-button").click();
+    check("Onder de naam: Wachtwoord wijzigen, en Hulp en Afmelden zijn bereikbaar", await topbar.getByRole("link", { name: "Wachtwoord wijzigen" }).isVisible()
+      && await topbar.getByRole("link", { name: "Hulp" }).isVisible() && await topbar.getByRole("button", { name: "Afmelden" }).isVisible());
+    await page.keyboard.press("Escape");
+    check("Escape sluit het menu onder de naam", await topbar.locator(".account-panel").isHidden());
 
     // Menu: op een staande telefoon een paneel over het hele scherm.
     if (f.width < 600) {
       await page.locator(".menu-knop").click();
       const vlak = await page.locator("#menu").boundingBox();
-      check("Open menu bedekt het hele scherm", !!vlak && vlak.width >= f.width - 1 && vlak.height >= f.height - 1, JSON.stringify(vlak));
+      const balk = await page.locator("#topbar").boundingBox();
+      check("Open menu vult alles onder de vaste balk", !!vlak && !!balk && vlak.width >= f.width - 1 && Math.abs(vlak.y - balk.height) <= 1 && balk.height + vlak.height >= f.height - 1, JSON.stringify({ vlak, balk }));
       await page.locator(".menu-knop").click();
     }
 
@@ -125,16 +124,6 @@ try {
     await page.waitForURL(/#\/stappen/);
     await page.locator("#scherm .tegel").first().waitFor();
     // Hashwijziging alleen bewijst geen nieuwe render: wacht op de inhoud van de bedoelde route.
-    const invoerKoppen = {
-      "#/stappen": /^Kies een stap$/,
-      "#/stap/PS3": /^Process Step 3$/,
-      "#/zoek": /^Zoeken$/,
-      "#/zoek/B-2026-0235": /^B-2026-0235$/,
-      "#/overdracht": /^Overdracht(?: .+)?$/,
-      "#/wachtrij": /^Verzenden$/,
-      "#/hulp": /^Hulp voor operators$/,
-      "#/stap/PS16": /^Process Step 16$/,
-    };
     for (const r of INVOER) {
       await page.goto(`${BASIS}/invoer/${r}`);
       try {
@@ -150,6 +139,7 @@ try {
       if (b) invoerBreed.push(`${r} ${b}`);
     }
     check(`Invoerscherm: geen pagina breder dan het scherm (${INVOER.length} pagina's)`, invoerBreed.length === 0, invoerBreed.slice(0, 3).join(" ; "));
+    check("Invoerscherm: vaste balk binnen beeld", (await outside()).length === 0, (await outside()).join(", "));
     const onder = await page.locator("#onderbalk").isVisible();
     const boven = await page.locator(".balk-nav").isVisible();
     if (f.width < 600) {

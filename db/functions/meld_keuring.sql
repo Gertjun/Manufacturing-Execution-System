@@ -1,8 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Kwaliteit krijgt een melding als er iets op een meting wacht.
-CREATE FUNCTION meld_keuring() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION meld_keuring() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE
     v record;
 BEGIN
@@ -12,7 +12,7 @@ BEGIN
      WHERE r.id = NEW.stapregistratie_id;
     INSERT INTO melding (soort, ernst, tekst, batchnummer, lotnummer, hal, voor_rollen, bron_id)
     VALUES ('keuring', 'let_op', format('%s %s wacht op meting van Kwaliteit', coalesce(v.batchnummer, v.lotnummer), v.stap),
-            v.batchnummer, v.lotnummer, v.hal, ARRAY['kwaliteit'], NEW.id);
+            v.batchnummer, v.lotnummer, v.hal, ARRAY['kwaliteit','kwaliteit_meten'], NEW.id);
     RETURN NULL;
 END $$;
 

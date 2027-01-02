@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION koppel_herbewerking() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.koppel_herbewerking()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE v_id uuid; v_actor uuid; v_product uuid;
 BEGIN
     IF NOT NEW.herbewerking_start THEN RETURN NULL; END IF;
@@ -33,13 +37,13 @@ BEGIN
     END IF;
     IF NOT authorization_permits(v_actor,'execution.rework',NULL,v_product,NULL)
        OR (NEW.lot_id IS NOT NULL AND EXISTS (
-           SELECT 1 FROM batch b WHERE b.lot_id=NEW.lot_id
+           SELECT 1 FROM lot_scope_products(NEW.lot_id) b WHERE true
              AND NOT authorization_permits(v_actor,'execution.rework',NULL,b.product_id,NULL))) THEN
         RAISE EXCEPTION 'Geen actuele uitvoeringsbevoegdheid voor herbewerking';
     END IF;
     UPDATE herbewerking SET status='gestart',stapregistratie_id=NEW.id WHERE id=v_id;
     RETURN NULL;
-END $$;
+END $function$;
 
 -- De gecontroleerde koppeling vanuit een stapregistratie blijft functioneren
 -- nadat directe schrijfrechten op opdrachten worden ingetrokken.

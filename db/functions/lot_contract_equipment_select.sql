@@ -1,10 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Middel kiezen voor een open lotstap (persoonlijk, idempotent per verzoek-ID).
-CREATE FUNCTION lot_contract_equipment_select(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
-    p_device_at timestamptz,p_operator uuid,p_pc uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.lot_contract_equipment_select(p_id uuid, p_reg uuid, p_requirement text, p_equipment_code text, p_device_at timestamp with time zone, p_operator uuid, p_pc uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; r stapregistratie%ROWTYPE; q record; eq uuid; problem text; prev lot_contract_equipment_use%ROWTYPE;
 BEGIN
     actor:=execution_transaction_actor();
@@ -24,7 +26,7 @@ BEGIN
     IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
         RAISE EXCEPTION 'Middelen kiezen kan alleen in een lotstap volgens het lotcontract' USING ERRCODE='55000';
     END IF;
-    IF EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+    IF EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) b WHERE true
                AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
     END IF;
@@ -51,6 +53,7 @@ BEGIN
             WHEN 'capacity' THEN 'Middel '||p_equipment_code||' heeft te weinig capaciteit'
             WHEN 'capacity_unknown' THEN 'De capaciteit van middel '||p_equipment_code||' is niet vastgelegd'
             WHEN 'blocked' THEN 'Middel '||p_equipment_code||' is geblokkeerd'
+            WHEN 'status_unknown' THEN 'De technische status van middel '||p_equipment_code||' is onbekend. Vraag Maintenance om die vast te leggen'
             WHEN 'in_use' THEN 'Middel '||p_equipment_code||' is bezet'
             ELSE 'Middel '||p_equipment_code||' kan niet worden gekozen' END USING ERRCODE='55000';
     END IF;
@@ -58,7 +61,7 @@ BEGIN
     VALUES (p_id,p_reg,p_requirement,eq,actor,p_operator,p_pc,
         CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END);
     RETURN jsonb_build_object('status','chosen','id',p_id);
-END $$;
+END $function$;
 
 COMMENT ON FUNCTION lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid) IS
 'D151: personal choice of one equipment for a frozen lot requirement of an open lot registration.';

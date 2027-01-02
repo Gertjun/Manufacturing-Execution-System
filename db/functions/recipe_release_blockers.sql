@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Vrijgaveblokkades: een uitvoerbaar materiaal vraagt een gekoppelde grondstof (D149).
 CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
  RETURNS TABLE(code text, record_id uuid, detail text)
  LANGUAGE sql
@@ -35,9 +34,11 @@ AS $function$
  SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
  FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
  AND p.measurement_unit_id IS NULL
+ -- D185: een meetveld zonder eenheid (bijvoorbeeld pH) heeft niets om te koppelen.
+ AND NOT (p.unit IS NULL AND EXISTS (SELECT 1 FROM recipe_parameter_binding pb WHERE pb.parameter_id=p.id AND pb.veld_eenheid IS NULL))
  UNION ALL
  SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
- WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version) AND NOT recipe_is_direct_lot(p_version)
  UNION ALL
  SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
  FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
@@ -95,14 +96,22 @@ AS $function$
  UNION ALL
  SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
  FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
- WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level='batch' AND (s.is_lot_stap OR recipe_is_direct_lot(p_version))))
+ UNION ALL
+ -- D200: na de stap die het lot vormt, zijn er geen losse batches meer; ervóór is er nog geen lot.
+ SELECT 'batch_phase_after_lot',b.id,'Receptfase '||e.code||' loopt per batch, maar staat na een fase per lot; zet hem ervoor of laat hem per lot lopen'
+ FROM recipe_step_binding b JOIN recipe_procedural_element e ON e.id=b.procedural_element_id
+ JOIN recipe_phase_order(p_version) o ON o.phase_id=e.id
+ WHERE b.recipe_version_id=p_version AND b.execution_level='batch' AND EXISTS (
+   SELECT 1 FROM recipe_step_binding l JOIN recipe_phase_order(p_version) lo ON lo.phase_id=l.procedural_element_id
+    WHERE l.recipe_version_id=p_version AND l.execution_level='lot' AND lo.phase_no<o.phase_no)
  UNION ALL
  -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
  SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
  FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
  UNION ALL
  SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
- WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version) AND NOT recipe_is_direct_lot(p_version)
    AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
  UNION ALL
  SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
@@ -128,10 +137,36 @@ AS $function$
  JOIN material_definition d ON d.id=v.material_definition_id
  WHERE m.recipe_version_id=p_version AND m.direction='input' AND d.raw_material_id IS NULL
    AND EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=m.procedural_element_id)
+ UNION ALL
+ -- D184: buiten een receptfase ziet geen enkele operator het materiaal.
+ SELECT 'material_without_phase',m.id,'Materiaal '||m.code||' hoort bij geen receptfase; operators zien het niet. Kies de receptfase waarin het wordt toegevoegd'
+ FROM recipe_material_requirement m LEFT JOIN recipe_procedural_element e ON e.id=m.procedural_element_id AND e.recipe_version_id=p_version
+ WHERE m.recipe_version_id=p_version AND m.direction='input' AND e.kind IS DISTINCT FROM 'phase'
+ UNION ALL
+ -- D184: de operator legt per receptfase één hoeveelheid per grondstof vast.
+ SELECT 'material_repeated_in_phase',m.id,'Materiaal '||m.code||' staat meer dan eens in receptfase '||e.code||'; de operator kan maar één hoeveelheid per grondstof vastleggen. Voeg de regels samen'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ JOIN recipe_procedural_element e ON e.id=m.procedural_element_id AND e.kind='phase'
+ WHERE m.recipe_version_id=p_version AND m.direction='input' AND EXISTS (
+   SELECT 1 FROM recipe_material_requirement o JOIN material_definition_version ov ON ov.id=o.material_version_id
+    WHERE o.recipe_version_id=p_version AND o.direction='input' AND o.procedural_element_id=m.procedural_element_id
+      AND ov.material_definition_id=v.material_definition_id AND o.code<m.code)
+ UNION ALL
+ -- D184: receptmaat en invoer moeten dezelfde eenheid hebben; er wordt niets stil omgerekend.
+ SELECT 'material_unit_mismatch',m.id,'Materiaal '||m.code||' staat in '||m.unit||', maar grondstof '||g.code||' wordt vastgelegd in '||coalesce(nullif(btrim(g.eenheid),''),'geen eenheid')||'; maak de eenheden gelijk'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ JOIN material_definition d ON d.id=v.material_definition_id JOIN grondstof g ON g.id=d.raw_material_id
+ WHERE m.recipe_version_id=p_version AND m.direction='input' AND btrim(m.unit) IS DISTINCT FROM nullif(btrim(coalesce(g.eenheid,'')),'')
+ UNION ALL
+ -- D185: elk meetveld van een gekoppelde stap heeft een bewust vastgelegde grens, of een vastgelegde reden waarom er geen is.
+ SELECT 'field_limit_missing',b.id,'Meetveld '||f.code||' ('||f.naam||') in receptfase '||e.code||' heeft geen vastgelegde grens; kies een grens of leg vast waarom er geen is'
+ FROM recipe_step_binding b JOIN recipe_procedural_element e ON e.id=b.procedural_element_id JOIN veld f ON f.processtap_id=b.processtap_id AND f.actief
+ WHERE b.recipe_version_id=p_version AND recipe_field_limit_state(p_version,b.procedural_element_id,f.id)='missing'
       UNION ALL
       SELECT * FROM recipe_lot_contract_blockers(p_version)
       WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
          OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+         OR recipe_is_direct_lot(p_version)
          -- D148: een recept met lotfasen legt altijd de vormingsfase en de lotgrondslagen vast.
          OR EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=p_version AND execution_level='lot')
 $function$;

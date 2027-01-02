@@ -3,6 +3,11 @@
  * lopende tekst krijgt een `span.nummer` (white-space: nowrap). Werkt op alles wat in het scherm komt,
  * ook als een scherm later inhoud bijlaadt. Tekst in invoervelden en grafieken blijft zoals hij is.
  */
+/** Een batchnummer heeft een vaste vorm; de vorm van een lotnummer is per product in te stellen (D189). */
+export const isBatchNumber = (number: string) => /^B-\d{4}-\d{4}$/.test(number);
+/** Alles wat een lotnummer kan zijn; de server kent de echte nummers. */
+export const isLotNumber = (number: string) => /^[A-Z][A-Z0-9-]{2,29}$/.test(number) && !number.startsWith("B-");
+
 const NUMMER = /[BL]-\d{4}-\d{4}/;
 const SPLITS = /([BL]-\d{4}-\d{4})/;
 

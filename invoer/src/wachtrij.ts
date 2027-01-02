@@ -7,6 +7,7 @@ import { assertScreenOwner, assertStillPerson, isSamePerson, notRecordedMessage,
 import type { Registratie } from "./types";
 import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { ensureRights, rechten, heeftProductRecht } from "./rechten";
+import { rememberConfirmedWork } from "./werkpakket";
 
 export interface Actie {
   volgnr?: number;
@@ -35,6 +36,8 @@ export interface Actie {
    * verstuurd, nooit automatisch gewist). "missing": eerder gekoppeld, nu niet meer bevestigd (rood, niet te verwijderen).
    */
   caseStatus?: "open" | "handled" | "rejected" | "missing";
+  /** #195 (D201): invoer op een geweigerde start, gearchiveerd samen met die start; het nummer van de centrale zaak van die start. */
+  archivedWithStart?: string;
   /** #163 (D166): door de server vastgelegde uitzondering van een ploegleider; deze regel houdt de middelkeuze niet meer tegen. */
   equipmentExceptionId?: string;
   /** #169 pakket 2 (D171): registratie-ID van een nieuwe start die onderweg is of een onzekere uitkomst had (zelfde ID bij opnieuw proberen). */
@@ -99,12 +102,19 @@ export function hasConfirmedCase(a: Actie): boolean {
 }
 /** #161 (D164): centraal afgewezen of afgehandeld; blijft op deze pc als bewijs en blokkade. */
 export function isArchived(a: Actie): boolean {
-  return linkedCase(a) && (a.caseStatus === "handled" || a.caseStatus === "rejected");
+  return linkedCase(a) && (a.caseStatus === "handled" || a.caseStatus === "rejected") || archivedWithStart(a);
+}
+/** #195 (D201): nooit verstuurde invoer op een geweigerde start waarvan de zaak is afgehandeld; mee gearchiveerd. */
+export function archivedWithStart(a: Actie): boolean {
+  return a.status !== "wacht" && !hasCaseLink(a) && typeof a.archivedWithStart === "string" && UUID.test(a.archivedWithStart);
 }
 /** #161 (D164): ooit aan een centrale zaak gekoppeld; dan nooit lokaal te verwijderen. */
 export function hasCaseLink(a: Actie): boolean {
   return typeof a.caseId === "string" && a.caseId.length > 0;
 }
+
+/** Reden bij invoer die de pc tegenhield omdat haar start is geweigerd; ook het kenmerk voor #195. */
+const START_NOT_CONFIRMED = "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling";
 
 /** Acties die op deze pc een registratie aanmaken: een start of een lotvorming (G-161-B2 N07). */
 export const createsRegistration = (a: Actie) => a.pad === "/registraties" || a.pad === "/lots";
@@ -461,12 +471,37 @@ export async function reconcileInputCases(): Promise<boolean> {
   }) ?? false;
   // #177 (D174): daarna de status van zaken van collega's op deze pc.
   const othersChanged = await reconcileCasesOfOthers(token, sub, operatorId).catch(() => false);
-  if (changed || othersChanged) {
+  const dependentsChanged = await archiveWithClosedStart(token, sub, operatorId).catch(() => false);
+  if (changed || othersChanged || dependentsChanged) {
     await tel();
     announceQueueChange(true);
   }
-  return changed || othersChanged;
+  return changed || othersChanged || dependentsChanged;
 }
+
+/**
+ * #195 (D201): is de zaak van een geweigerde start afgehandeld of afgewezen, dan gaat de invoer die op die start wachtte mee naar
+ * Afgehandeld op de server. Alleen invoer die deze pc zelf tegenhield en die nooit is verstuurd. Zij blijft leesbaar en wordt nooit
+ * verstuurd: de start blijft de registratie blokkeren. Geen gegevens van een ander tonen, alleen de status zetten.
+ */
+async function archiveWithClosedStart(token: string, sub: string, operatorId: string): Promise<boolean> {
+  return await withQueueLock(async () => {
+    if (!sameSession(token, sub, operatorId)) return false;
+    const queue = await opslag.alle<Actie>("wachtrij");
+    const closed = new Map(queue.filter((a) => createsRegistration(a) && linkedCase(a) && isArchived(a) && registrationOf(a)).map((a) => [registrationOf(a)!, a.caseId!]));
+    if (!closed.size) return false;
+    let any = false;
+    for (const row of queue) {
+      const startCase = closed.get(registrationOf(row) ?? "");
+      if (!startCase || row.volgnr === undefined || createsRegistration(row) || !waitsForRefusedStart(row)) continue;
+      const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr, (current) =>
+        current && sameSession(token, sub, operatorId) && sameAction(current, row) && waitsForRefusedStart(current) ? { ...current, archivedWithStart: startCase } : null);
+      if (outcome !== "unchanged") any = true;
+    }
+    return any;
+  }) ?? false;
+}
+const waitsForRefusedStart = (a: Actie) => a.status === "beoordeling" && !hasCaseLink(a) && !a.serverRejected && !isArchived(a) && a.fout === START_NOT_CONFIRMED;
 
 let othersCursor = 0;
 /**
@@ -554,7 +589,7 @@ export async function afgeschermdeActies(): Promise<number> {
 export const UNCONFIRMED_ORIGIN = "Persoonlijke herkomst niet bevestigd";
 const isUnconfirmedOrigin = (a: Actie) => a.status === "beoordeling" && !hasCaseLink(a) && !a.serverRejected &&
   !!a.fout?.startsWith(UNCONFIRMED_ORIGIN);
-/** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer ter beoordeling. */
+/** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer om na te kijken. */
 const isLeftover = (a: Actie) => !hasCaseLink(a) && !a.serverRejected && !isArchived(a) && toegestaanOffline(a.pad) && !bevatGeheim(a.body) &&
   // G-169-B1 V01: wat de server al aannam of weigerde (#171, #172), is geen achtergebleven invoer.
   !hasSettledOutcome(a) && (a.status === "wacht" || isUnconfirmedOrigin(a));
@@ -614,7 +649,7 @@ export async function leftoverOfOthers(): Promise<Actie[]> {
   return isSamePerson(token) && mayForwardLeftover() ? alle.filter((a) => !eigenActie(a) && isLeftover(a)) : [];
 }
 /**
- * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer ter beoordeling. De
+ * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer om na te kijken. De
  * regels blijven op deze pc, worden nooit verstuurd en komen nooit op een andere naam; ze krijgen de koppeling met hun
  * zaak. Alleen met verbinding. Geeft het aantal doorgestuurde regels terug.
  */
@@ -649,7 +684,7 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
       // De status van de zaak zoals de server die geeft; een eerder afgesloten zaak blijft afgesloten (G-169-B1 V09).
       const caseStatus = found.case_status === "handled" || found.case_status === "rejected" ? found.case_status : "open";
       return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus,
-        fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd" };
+        fout: "Door een ploegleider naar Invoer om na te kijken gestuurd; wordt niet verstuurd" };
     });
     if (outcome !== "unchanged") linked++;
   }
@@ -864,6 +899,7 @@ async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: str
   // #165 (D175): de toets op nieuwere invoer en het schrijven in één opslagtransactie. Komt er tijdens het antwoord nieuwe
   // invoer bij, dan blijft die staan; het antwoord op de laatste invoer brengt de volledige serverstand.
   if (reg) await bewaarEigenRegistratie({ ...reg, lokaal: false }, identiteit, baseRevision, pendingFor(reg.id, volgnr));
+  if (reg) await rememberConfirmedWork(reg); // #184
 }
 
 /** Wie en wanneer: het moment van invoer en van versturen (zelfde klok), en de operator. */
@@ -1119,7 +1155,7 @@ async function runQueue(): Promise<void> {
         isRefusedStart(a) && registrationOf(a) === registration);
       if (blockedStart) {
         await writeOrSkip(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
-          fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" }, true);
+          fout: START_NOT_CONFIRMED }, true);
         await tel().catch(() => undefined);
         continue;
       }

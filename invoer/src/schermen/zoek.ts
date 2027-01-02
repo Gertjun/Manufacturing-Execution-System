@@ -1,4 +1,5 @@
 // Een batch of lot opzoeken: geschiedenis, herbewerking en besluiten.
+import { isBatchNumber, isLotNumber } from "../../../gedeeld/nummers";
 import { ApiFout, GeenVerbinding, stuur } from "../api";
 import { stappen } from "../registraties";
 import { sessie } from "../sessie";
@@ -7,8 +8,9 @@ import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { caseAction, caseSubject, phaseText, type InputCaseContext } from "../../../gedeeld/input-case";
 import { reworkText, type Rework } from "../../../gedeeld/rework";
+import { toonGetal } from "../../../gedeeld/markering";
 import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, archivedActions, archivedWithStart, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   rework?: Rework | null;
@@ -20,11 +22,20 @@ interface BatchDetail {
   besluiten: { besluit: string; reden: string; besloten_door: string; besloten_op: string }[];
 }
 interface LotDetail {
+  rework?: Rework | null;
   product?: string | null;
   lotnummer: string;
   status: string;
   batches: string[];
   registraties: Registratie[];
+}
+
+/** De ingevoerde metingen van een bewaarde regel, om na te lezen (#195). */
+function enteredValues(a: Actie): string {
+  const values = (a.body as { waarden?: { veldcode?: unknown; gemeten?: unknown }[] } | undefined)?.waarden;
+  const text = Array.isArray(values) ? values.filter((w) => typeof w?.veldcode === "string" && typeof w.gemeten === "number")
+    .map((w) => `${w.veldcode}: ${toonGetal(w.gemeten as number)}`).join(", ") : "";
+  return text ? ` Ingevoerd: ${text}.` : "";
 }
 
 const statusTekst: Record<string, string> = {
@@ -39,7 +50,7 @@ const statusTekst: Record<string, string> = {
 };
 
 function zoekVorm(waarde = "") {
-  const veld = h("input", { id: "zoek", type: "text", class: "breed", placeholder: "B-2026-0001 of L-2026-0001", value: waarde, autocomplete: "off" }) as HTMLInputElement;
+  const veld = h("input", { id: "zoek", type: "text", class: "breed", placeholder: "Batchnummer of lotnummer", value: waarde, autocomplete: "off" }) as HTMLInputElement;
   return h(
     "form",
     {
@@ -81,7 +92,7 @@ function regLijst(regs: Registratie[]) {
           ),
           r.status === "afgebroken"
             ? h("span", { class: "label label-buiten_grens" }, "Afgebroken")
-            : h("span", { class: `label label-${r.status}` }, r.status === "open" ? "Open" : "Afgerond"),
+            : h("span", { class: `label label-${r.status}` }, r.status === "open" ? "Bezig" : "Afgerond"),
         ),
       ),
     ),
@@ -95,11 +106,11 @@ export async function zoekScherm(nummer?: string) {
   }
   const actueel = vastHouden();
   toon(h("h1", {}, nummer), laden());
-  const isLot = nummer.startsWith("L-");
+  const isLot = !isBatchNumber(nummer) && isLotNumber(nummer);
   try {
     if (isLot) {
       const lot = await stuur<LotDetail>("GET", `/lots/${nummer}`);
-      const lotStappen = (await stappen()).filter((s) => s.niveau === "lot");
+      const lotStappen = await stappen(); // welke stappen per lot lopen, staat in de registraties van het lot (D200)
       if (actueel()) toonLot(lot, lotStappen);
     } else {
       const batch = await stuur<BatchDetail>("GET", `/batches/${nummer}`);
@@ -121,8 +132,9 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
   const kanInvoeren = heeftProductRecht(lot.product,"execution.start");
 
   toon(
-    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, lot.lotnummer),
-      h("p", { class: "sub" }, `Batches: ${lot.batches.join(", ")}`)), h("span", { class: "label label-open" }, statusTekst[lot.status] ?? lot.status)),
+    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, [lot.lotnummer, lot.registraties[0]?.product_name ?? lot.product].filter(Boolean).join(" · ")),
+      h("p", { class: "sub" }, lot.batches.length ? `Batches: ${lot.batches.join(", ")}` : "Zonder batches gemaakt")), h("span", { class: `label ${lot.rework ? "label-wacht" : "label-open"}` }, lot.rework ? "Herbewerking open" : statusTekst[lot.status] ?? lot.status)),
+    lot.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(lot.rework)) : null,
     zoekVorm(lot.lotnummer),
     // Herbewerking: Kwaliteit of de productiemanager maakt hem aan in het portaal; daarna staat het lot klaar in die stap (#61, D57).
     kanInvoeren && terugNaar.length && !open
@@ -130,19 +142,19 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
       : null,
     h("h2", {}, "Geschiedenis van het lot"),
     lot.registraties.length ? regLijst(lot.registraties) : h("p", { class: "leeg" }, "Nog geen registraties."),
-    h("h2", {}, "Batches in dit lot"),
-    h("ul", { class: "lijst" }, lot.batches.map((b) => h("li", {}, h("a", { class: "rij", href: `#/zoek/${b}` }, h("span", { class: "rij-hoofd" }, b), h("span", { class: "knop knop-klein" }, "Bekijken"))))),
+    lot.batches.length ? h("h2", {}, "Batches in dit lot") : null,
+    lot.batches.length ? h("ul", { class: "lijst" }, lot.batches.map((b) => h("li", {}, h("a", { class: "rij", href: `#/zoek/${b}` }, h("span", { class: "rij-hoofd" }, b), h("span", { class: "knop knop-klein" }, "Bekijken"))))) : null,
   );
 }
 
 const besluitTekst: Record<string, string> = {
   in_beoordeling: "In beoordeling gezet",
-  vrijgegeven: "Keurresultaat OK, vrijgegeven",
-  afgekeurd: "Keurresultaat NOK, afgekeurd",
+  vrijgegeven: "Vrijgegeven",
+  afgekeurd: "Afgekeurd",
 };
 
 function toonBatch(b: BatchDetail) {
-  // In beoordeling zetten: ploegleider of Kwaliteit. Keurresultaat OK/NOK: alleen Kwaliteit.
+  // In beoordeling zetten: ploegleider of Kwaliteit. Vrijgeven of afkeuren: alleen Kwaliteit.
   const magBeoordeling = rechtenOnline() && heeftProductRecht(b.product,"execution.hold","inspection.hold");
   const magKeuren = rechtenOnline() && heeftProductRecht(b.product,"inspection.batch.decide");
   const besluit = async (soort: string, titel: string, knop: string) => {
@@ -158,7 +170,7 @@ function toonBatch(b: BatchDetail) {
     }
   };
   toon(
-    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Batch"), h("h1", { class: "getal" }, b.batchnummer),
+    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Batch"), h("h1", { class: "getal" }, [b.batchnummer, b.registraties[0]?.product_name ?? b.product].filter(Boolean).join(" · ")),
       b.lotnummer ? h("p", { class: "sub" }, "In lot ", h("a", { href: `#/zoek/${b.lotnummer}` }, b.lotnummer)) : null),
       h("span", { class: `label ${b.status === "afgekeurd" ? "label-buiten_grens" : b.status === "in_beoordeling" ? "label-wacht" : "label-open"}` }, statusTekst[b.status] ?? b.status)),
     b.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(b.rework)) : null,
@@ -168,11 +180,11 @@ function toonBatch(b: BatchDetail) {
       : null,
     magKeuren && b.status === "in_beoordeling"
       ? h("div", { class: "knoppen" },
-          h("button", { class: "knop", onclick: () => besluit("vrijgegeven", `Keurresultaat OK voor ${b.batchnummer}`, "OK: vrijgeven") }, "Keurresultaat OK"),
-          h("button", { class: "knop knop-gevaar", onclick: () => besluit("afgekeurd", `Keurresultaat NOK voor ${b.batchnummer}`, "NOK: afkeuren") }, "Keurresultaat NOK"))
+          h("button", { class: "knop knop-gevaar", onclick: () => besluit("afgekeurd", `${b.batchnummer} afkeuren`, "Afkeuren") }, "Afkeuren"),
+          h("button", { class: "knop", onclick: () => besluit("vrijgegeven", `${b.batchnummer} vrijgeven`, "Vrijgeven") }, "Vrijgeven"))
       : null,
     !magKeuren && b.status === "in_beoordeling"
-      ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, "Deze batch wacht op het keurresultaat van Kwaliteit. OK geeft de batch vrij, NOK keurt hem af.")
+      ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, "Deze batch wacht op het besluit van Kwaliteit: vrijgeven of afkeuren.")
       : null,
     b.besluiten.length ? h("h2", {}, "Besluiten") : null,
     b.besluiten.length
@@ -260,17 +272,19 @@ async function renderQueueScreen(reconcile: boolean) {
     const voorBeoordeling = bevestigd || archived || beoordelingNodig(a);
     return h(
       "li",
-      { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
+      // Bevinding 26: afgehandeld is klaar; dan geen gele rand en geen rode tekst meer.
+      { class: `rij${archived ? "" : ` wachtrij-${voorBeoordeling ? "beoordeling" : a.status}`}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
-        a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
+        a.fout && !archivedWithStart(a) ? h("div", archived ? { class: "rij-info" } : { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
         bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; gaat na afhandeling naar Afgehandeld.")
+          : archivedWithStart(a) ? h("div", { class: "rij-info" }, `Hoorde bij een geweigerde start die is afgehandeld. Bewaard op deze pc; is nooit verstuurd.${enteredValues(a)}`)
           : archived ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
           : a.caseStatus === "missing" ? h("div", { class: "rij-info" }, "Eerder centraal bevestigd, nu niet meer. Laat dit beoordelen.")
           : a.serverRejected ? h("div", { class: "rij-info" }, "Centrale bevestiging ontbreekt nog; blijft op deze pc staan.") : null),
       bevestigd
-        ? h("span", { class: "label label-wacht" }, "Ter beoordeling")
+        ? h("span", { class: "label label-info" }, "Ter beoordeling")
         : archived
-        ? h("span", { class: "label" }, a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
+        ? h("span", { class: "label" }, archivedWithStart(a) ? "Niet verstuurd" : a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
         : voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
         : a.status === "fout"
@@ -282,7 +296,7 @@ async function renderQueueScreen(reconcile: boolean) {
               if (stillOpen()) void wachtrijScherm();
             },
           }, "Verwijderen")
-        : h("span", { class: "label label-wacht" }, "Wacht"),
+        : h("span", { class: "label label-info" }, "Wacht"),
     );
   };
   // #169 pakket 1 (D167): eigen invoer van een eerdere keer staat in een eigen blok, met bevestigen.
@@ -292,7 +306,7 @@ async function renderQueueScreen(reconcile: boolean) {
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
-      h("button", { class: "knop", onclick: async () => { const stillOpen = keepScreen(); await verwerk(); if (stillOpen()) void wachtrijScherm(); } }, "Nu versturen")),
+      h("button", { class: "knop knop-klein", onclick: async () => { const stillOpen = keepScreen(); await verwerk(); if (stillOpen()) void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
     // #174 (D174): een verouderd tabblad verstuurt niets meer.
     queueStatus().verouderd ? h("p", { class: "waarschuwing" }, STALE_TAB_MESSAGE) : null,
@@ -319,7 +333,7 @@ async function renderQueueScreen(reconcile: boolean) {
     }) }, "Bevestigen en versturen")) : null,
     // D167: alleen een ploegleider ziet hier inhoud en naam van een collega, om die invoer naar beoordeling te sturen.
     vanCollegas.length ? h("h2", {}, "Achtergebleven invoer van collega's") : null,
-    vanCollegas.length ? h("p", {}, "Deze invoer is niet verstuurd. Is de collega er zelf, laat hem dan inloggen en bevestigen. Is hij er niet, stuur de invoer dan met een reden naar Invoer ter beoordeling. De waarden tellen dan niet vanzelf mee en komen nooit op een andere naam.") : null,
+    vanCollegas.length ? h("p", {}, "Deze invoer is niet verstuurd. Is de collega er zelf, laat hem dan inloggen en bevestigen. Is hij er niet, stuur de invoer dan met een reden naar Invoer om na te kijken. De waarden tellen dan niet vanzelf mee en komen nooit op een andere naam.") : null,
     ...perCollega(vanCollegas).flatMap(([naam, rows]) => [
       h("h3", {}, `${naam} · ${rows.length === 1 ? "1 regel" : `${rows.length} regels`}`),
       h("ul", { class: "lijst achtergebleven" }, rows.map((a) => h("li", { class: "rij wachtrij-beoordeling" },
@@ -330,12 +344,12 @@ async function renderQueueScreen(reconcile: boolean) {
         const r = await vraag(`Invoer van ${naam} naar beoordeling`, [
           { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
           { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
-        ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer ter beoordeling.`);
+        ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer om na te kijken.`);
         if (!r) return;
         try {
           const n = await forwardLeftover(rows, r.reden, r.wachtwoord);
-          if (!n) melding("Er is op deze pc geen regel bijgewerkt. Kijk in de lijst en bij Invoer ter beoordeling.", "info");
-          else melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok");
+          if (!n) melding("Er is op deze pc geen regel bijgewerkt. Kijk in de lijst en bij Invoer om na te kijken.", "info");
+          else melding(n === 1 ? "1 regel naar Invoer om na te kijken gestuurd." : `${n} regels naar Invoer om na te kijken gestuurd.`, "ok");
           if (current()) void wachtrijScherm();
         } catch (e) { melding((e as Error).message, "fout"); }
       }) }, `Invoer van ${naam} doorsturen`)),
@@ -353,7 +367,7 @@ async function renderQueueScreen(reconcile: boolean) {
     h("h2", {}, "Wacht op verzending"),
     wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
     archiveRows.length ? h("details", { class: "archief", ...(archiveWasOpen ? { open: "" } : {}) }, h("summary", {}, `Afgehandeld op de server (${archiveRows.length})`),
-      h("p", {}, "Centraal afgewezen of afgehandeld. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
+      h("p", {}, "Centraal afgewezen of afgehandeld, met de invoer die op zo'n geweigerde start volgde. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
       h("ul", { class: "lijst archief-lijst" }, archiveRows.map(rij))) : null,
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
@@ -363,7 +377,7 @@ async function renderQueueScreen(reconcile: boolean) {
             h("div", { class: "rij-info" }, `Gedaan ${tijd(z.registered_at ?? z.received_at)} · ontvangen ${tijd(z.received_at)}`),
             z.reason ? h("div", { class: "rij-info" }, `Reden: ${z.reason}`) : null,
             z.resolution_note ? h("div", { class: "rij-info" }, `Afhandeling: ${z.resolution_note}`) : null),
-          h("span", { class: "label label-wacht" }, ZAAK[z.status] ?? z.status))))
+          h("span", { class: `label ${z.status === "open" ? "label-info" : "label-afgerond"}` }, ZAAK[z.status] ?? z.status))))
       : h("p", { class: "leeg" }, "Geen geweigerde acties."),
   );
 }

@@ -91,6 +91,29 @@ let cacheToken: string | null = null;
 const persoonlijkeCache = new Map<string, { data: unknown; requestedAt: number }>();
 export function wisPersoonlijkeCache() { persoonlijkeCache.clear(); cacheToken = null; }
 
+/**
+ * Bevinding 41 (D204): de werklijsten blijven ook na verversen zonder verbinding staan. Alleen lijsten met werk, alleen voor dezelfde
+ * aanmelding, hoogstens zo lang als het werkpakket geldt (12 uur), en gewist bij afmelden.
+ */
+const WORK_LISTS_KEY = "work-lists:v1", WORK_LISTS_MAX_MS = 12 * 3600_000;
+const isWorkList = (path: string) => /^\/(werkvoorraad|stilstand$|keuringen|planning\/vandaag)/.test(path);
+interface StoredWorkLists { token: string; lists: [string, { data: unknown; requestedAt: number }][] }
+let restoredFor: string | null = null, restoring: Promise<void> = Promise.resolve();
+function restoreWorkLists(token: string | null): Promise<void> {
+  if (!token || restoredFor === token) return restoring;
+  restoredFor = token;
+  return restoring = (async () => {
+    const stored = await opslag.haal<StoredWorkLists>("cache", WORK_LISTS_KEY).catch(() => undefined);
+    if (!stored || stored.token !== token || token !== sessie.token || cacheToken !== token) return;
+    for (const [path, row] of stored.lists) if (Date.now() - row.requestedAt < WORK_LISTS_MAX_MS && !persoonlijkeCache.has(path)) persoonlijkeCache.set(path, row);
+  })();
+}
+function storeWorkLists(token: string) {
+  const lists = [...persoonlijkeCache].filter(([path]) => isWorkList(path));
+  return opslag.zet("cache", { token, lists } satisfies StoredWorkLists, WORK_LISTS_KEY).catch(() => {});
+}
+export async function clearWorkLists() { restoredFor = null; await opslag.weg("cache", WORK_LISTS_KEY).catch(() => {}); }
+
 export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean; requestedAt: number }> {
   const requestedAt = Date.now();
   const token = sessie.token;
@@ -99,11 +122,15 @@ export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean; re
   // Persoonlijke GET-cache uitsluitend in geheugen, gekoppeld aan exact token.
   const openbaar = pad === "/config/pcs";
   if (cacheToken !== token) { persoonlijkeCache.clear(); cacheToken = token; }
+  if (!openbaar && isWorkList(pad)) await restoreWorkLists(token);
   try {
     const data = await stuur<T>("GET", pad);
     if (token !== sessie.token) throw new ApiFout(409,"Sessie gewijzigd");
     if (openbaar) opslag.zet("cache", data, "public:v2:"+pad).catch(() => {});
-    else if (identiteit && sessie.geldig()) persoonlijkeCache.set(pad, { data: structuredClone(data), requestedAt });
+    else if (identiteit && sessie.geldig()) {
+      persoonlijkeCache.set(pad, { data: structuredClone(data), requestedAt });
+      if (token && isWorkList(pad)) void storeWorkLists(token);
+    }
     return { data, vers: true, requestedAt };
   } catch (e) {
     if (!(e instanceof GeenVerbinding)) {

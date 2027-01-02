@@ -57,14 +57,15 @@ try {
   console.log("\nProductie: stilstand per stap");
   await inloggen("ploegleider1","productie");
   await page.goto(`${BASIS}/portaal/#/productie/stilstand`);
-  await page.getByRole("heading", { name: "Stilstand per stap" }).waitFor();
-  const blok = page.locator("section", { hasText: "Stilstand per stap" });
+  await page.getByRole("heading", { name: "Hoe lang stond een stap stil?" }).waitFor();
+  const blok = page.locator("details", { hasText: "Per stap in cijfers" });
+  await blok.locator("summary").click();
   const [dl] = await Promise.all([page.waitForEvent("download"), blok.getByRole("button", { name: "Naar Excel" }).click()]);
   const pad = `${SHOTS}/${dl.suggestedFilename()}`;
   await dl.saveAs(pad);
-  check("Bestandsnaam met de kop en de datum", /^Stilstand per stap \d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  check("Bestandsnaam met de kop en de datum", /^Stilstand per stap in cijfers \d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   const x = leesXlsx(pad);
-  check("Blad heet zoals de tabel", x.blad === "Stilstand per stap", x.blad);
+  check("Blad heet zoals de tabel", x.blad === "Stilstand per stap in cijfers", x.blad);
   check("Koppen en 21 stappen (met keuringen)", x.rijen[0][0] === "Stap" && x.rijen.length === 22, JSON.stringify(x.rijen[0]));
   check("Aantallen zijn getallen in Excel", typeof x.rijen[1][1] === "number", JSON.stringify(x.rijen[1]));
   let heeftLibre = true;
@@ -90,9 +91,10 @@ try {
   check("Alle zichtbare regels in Excel", y.rijen.length - 1 === zichtbaar, `${y.rijen.length - 1} / ${zichtbaar}`);
   check("Geen knoppen in de export", !JSON.stringify(y.rijen).includes("Naar Excel"));
   check("Getypeerde export heeft bronkolommen en selectieblad", y.blad === "Metingen" && !!y.bladen.Selectie
-    && ["Gemeten","Eenheid","Ondergrens","Bovengrens","Oorspronkelijk ingevoerd door","Oorspronkelijk invoermoment (UTC)"].every(k => y.rijen[0].includes(k)));
+    && ["Gemeten","Eenheid","Ondergrens","Bovengrens","Oorspronkelijk ingevoerd door","Oorspronkelijk invoermoment"].every(k => y.rijen[0].includes(k)));
   const get = k => y.rijen[0].indexOf(k);
   check("Alle meetwaarden numeriek", y.rijen.slice(1).every(row => typeof row[get("Gemeten")] === "number"));
+  check("141 de lange code staat achteraan", y.rijen[0].at(-1) === "Registratie-ID");
   check("Geen HTML-resultaatknoppen of regelkaartlink", !y.rijen[0].includes("Regelkaart"));
 
   // Explicit fictional browser fixture: preservation of typed cells, filter and row order.
@@ -122,8 +124,8 @@ try {
     check("H6-105: waarde, nul en lege grens", row[index("Gemeten")]===3.2 && row[index("Instelling")]===0 && row[index("Ondergrens")]===null);
     check("H6-105: eenheid los en nul behouden", row[index("Eenheid")]==="%" && row[index("Tolerantie")]===0);
     check("H6-105: identificatie blijft tekst", row[index("Oorspronkelijk ingevoerd door")]==="00123" && types[index("Oorspronkelijk ingevoerd door")]==="s" && row[index("Product")]==="00123");
-    check("H6-105: UTC datums als Excel datum", types[index("Oorspronkelijk invoermoment (UTC)")] === "d" && row[index("Oorspronkelijk invoermoment (UTC)")] === "2026-01-02 03:04:05.123000");
-    check("H6-105: correctie afzonderlijk", row[index("Correctie door")] === "Fictieve corrector" && row[index("Correctiemoment (UTC)")] === "2026-01-02 04:05:06.789000");
+    check("140 tijd als Excel-datum, zoals op het scherm", types[index("Oorspronkelijk invoermoment")] === "d" && row[index("Oorspronkelijk invoermoment")] === "2026-01-02 04:04:05.123000");
+    check("H6-105: correctie afzonderlijk", row[index("Correctie door")] === "Fictieve corrector" && row[index("Correctiemoment")] === "2026-01-02 05:05:06.789000");
     check("H6-105: filter vastgelegd", typed.bladen.Selectie.some(r => r[0]==="Kolomfilter: Batch of lot" && r[1]==="B-FICTIEF-0"));
     await page.getByRole("button",{name:"Filters wissen"}).click();
     // #161: after the first click the sort arrow (CSS ::after) becomes part of the accessible name ("Gemeten ▲").
@@ -146,7 +148,7 @@ try {
   await page.route(listPath, route => route.fulfill({ json: listRows(new URL(route.request().url()).searchParams.get("zoek") || "") }));
   try {
     await page.goto(`${BASIS}/portaal/#/kwaliteit/lotpaspoort`);
-    const search = page.getByLabel("Zoeken", {exact:true});
+    const search = page.getByLabel("Zoeken op lot of batch", {exact:true});
     const head = page.locator("#scherm > .kop");
     for (const term of ["eerste", "tweede", "derde", "leeg", "laatste"]) {
       await search.fill(term);
@@ -182,7 +184,7 @@ try {
   await page.route(formationPath,route=>hasFormation?route.fulfill({json:{
     schema_version:1,lot:{id:sourceId,number:lotNumber},read_at:"2026-01-02T03:04:06Z",
     sections:{
-      current_members:recorded([{batch_id:sourceId,batch_number:batchNumber}]),
+      current_members:recorded([{batch_id:sourceId,batch_number:batchNumber,production_order_code:"PO-FICTIEF"}]),
       formation:recorded({
         lot_id:sourceId,work_request_id:sourceId,work_request_code:"WR-FICTIEF",production_order_id:sourceId,
         production_order_code:"PO-FICTIEF",nominal_batch_count:2,actual_batch_count:1,
@@ -199,22 +201,22 @@ try {
   }}):route.fulfill({status:404,json:{fout:"Lot niet gevonden"}}));
   try{
     await page.goto(BASIS+"/portaal/#/kwaliteit/lotpaspoort/"+lotNumber);
-    const section=page.locator(".formation-evidence");await section.waitFor();
+    const section=page.locator(".formation-evidence");await section.waitFor({state:"attached"});await page.getByText("Technische gegevens",{exact:true}).click();await section.waitFor();
     await section.getByText("Samenstelling — Vastgelegd",{exact:true}).click();
     const text=await section.innerText();
     check("H6-101: normafwijking en afzonderlijke vormer/goedkeurder",text.includes("Fictieve normafwijking")&&text.includes("Fictieve goedkeurder")&&text.includes("Fictieve vormer"));
-    check("H6-098: bevroren batchrevisie en geen afgeleid goedkeuringsmoment",text.includes("CR-FICTIEF")&&text.includes("niet automatisch het afzonderlijke goedkeuringsmoment"));
+    check("H6-098: bevroren batchrevisie en geen afgeleid goedkeuringsmoment",text.includes("CR-FICTIEF")&&text.includes("niet automatisch het moment van goedkeuring"));
     const [download]=await Promise.all([page.waitForEvent("download"),section.getByRole("button",{name:"Naar Excel"}).click()]);
     const target=SHOTS+"/formation-fixture.xlsx";await download.saveAs(target);
     const {bladen}=leesXlsx(target);
     const value=(sheet,column)=>bladen[sheet][1][bladen[sheet][0].indexOf(column)];
     check("H6-101: Excel vormingsbewijs met norm, actor en datum",value("Samenstelling","Revisie")===2
       &&value("Lotvorming","Lotnorm (batches)")===2
-      &&value("Lotvorming","Vormingsmoment (UTC)")==="2026-01-02T03:04:05.123456Z"
-      &&value("Lotvorming","Vormingsmoment (UTC) (Excel UTC)")==="2026-01-02 03:04:05.123000"
+      &&value("Lotvorming","Vormingsmoment (exacte tijd, UTC)")==="2026-01-02T03:04:05.123456Z"
+      &&value("Lotvorming","Vormingsmoment")==="2026-01-02 04:04:05.123000"
       &&value("Lotvorming","Vastgelegde goedkeurder · Huidige identificatie")==="Fictieve goedkeurder");
     hasFormation=false;await page.reload();
-    await page.getByText("Lot niet beschikbaar",{exact:true}).waitFor();
+    await page.getByText("Lot niet beschikbaar",{exact:true}).waitFor({state:"attached"});
     check("H6-082: geen verzonnen historische vormingsgegevens",await page.locator(".formation-evidence").count()===0);
   }finally{
     await page.unroute(lotPath);await page.unroute(passportPath);await page.unroute(reworkPath);await page.unroute(formationPath);

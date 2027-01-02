@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION recipe_record_label(p_version uuid,p_record uuid) RETURNS text
-LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.recipe_record_label(p_version uuid, p_record uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
  SELECT COALESCE(
   (SELECT CASE e.kind WHEN 'procedure' THEN 'Procedure ' WHEN 'unit_procedure' THEN 'Deelprocedure '
      WHEN 'operation' THEN 'Bewerking ' ELSE 'Receptfase ' END||e.code||' — '||e.name
@@ -31,12 +35,13 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
   (SELECT 'Afhankelijkheid '||a.code||' → '||b.code FROM recipe_dependency d
      JOIN recipe_procedural_element a ON a.id=d.predecessor_id JOIN recipe_procedural_element b ON b.id=d.successor_id
      WHERE d.id=p_record AND d.recipe_version_id=p_version),
+  (SELECT 'Rechtstreeks een lot' FROM recipe_direct_lot x WHERE x.id=p_record AND x.recipe_version_id=p_version),
   (SELECT 'Lotnorm' FROM recipe_lot_rule x WHERE x.id=p_record AND x.recipe_version_id=p_version),
   (SELECT 'Lotvorming' FROM recipe_lot_formation x WHERE x.id=p_record AND x.recipe_version_id=p_version),
   (SELECT 'Lotgrens van parameter '||p.code FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id
      WHERE s.id=p_record AND s.recipe_version_id=p_version),
   (SELECT 'Lotmateriaal '||m.code FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
      WHERE s.id=p_record AND s.recipe_version_id=p_version))
-$$;
+$function$;
 
 REVOKE ALL ON FUNCTION recipe_record_label(uuid,uuid) FROM PUBLIC;

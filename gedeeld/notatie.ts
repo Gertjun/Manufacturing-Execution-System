@@ -20,7 +20,7 @@ export function formatExactDecimal(value: string | number | null | undefined, la
   return (negative ? "−" : "") + groupedWhole + (trimmed ? separator + trimmed : "");
 }
 
-/** Minuten als leesbare duur: "45 min", "3 u 05 min", "7 d 2 u", "10 d 2 u 7 min" (bevinding 37/113: geen restminuten weglaten). */
+/** Minuten als leesbare duur: "45 min", "3 u 5 min", "7 d 2 u", "10 d 2 u 7 min" (bevinding 37/113: geen restminuten weglaten). */
 export function formatDurationMinutes(minutes: number | null | undefined, language: NotationLanguage = "nl"): string {
   if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return "—";
   const total = Math.max(0, Math.round(minutes));
@@ -28,8 +28,14 @@ export function formatDurationMinutes(minutes: number | null | undefined, langua
   if (total < 60) return `${total} ${m}`;
   const days = Math.floor(total / 1440), hours = Math.floor((total % 1440) / 60), rest = total % 60;
   if (days > 0) return [`${days} ${d}`, hours ? `${hours} ${u}` : "", rest ? `${rest} ${m}` : ""].filter(Boolean).join(" ");
-  return `${hours} ${u} ${String(rest).padStart(2, "0")} ${m}`;
+  return `${hours} ${u}${rest ? ` ${rest} ${m}` : ""}`;
 }
+
+/** Een eenheid zoals mensen haar lezen (bevinding 76): liter is L. Alleen weergave; de opgeslagen eenheid verandert niet. */
+export const readableUnit = (unit: string | null | undefined): string => (unit ?? "").replace(/(^|\/)l$/, "$1L");
+
+/** Het juiste woord bij een aantal (bevinding 112): 1 batch, 2 batches. */
+export const wordFor = (n: number | null | undefined, one: string, many: string): string => (n === 1 ? one : many);
 
 /** Herleiding mag identieke invoerfeiten éénmaal tonen. Verschillende bronrevisies of conversies blijven afzonderlijk.
  * Uitsluitend weergave: behoud tokenvolgorde, originele audit en alle opgeslagen waarden. */
@@ -45,3 +51,12 @@ export function distinctCalculationInputs<T extends object>(inputs: readonly T[]
   const seen = new Set<string>();
   return inputs.filter(input => { const key = canonical(input); if (seen.has(key)) return false; seen.add(key); return true; });
 }
+
+/** Een stap in gewone woorden: "Processtap 5" wordt "stap 5", "Eindkeuring" wordt "eindkeuring" (D207). */
+export function stepText(name: string | null | undefined, code = ""): string {
+  const n = /^Processtap (\d+)$/.exec(name ?? "");
+  return n ? `stap ${n[1]}` : name ? name[0].toLocaleLowerCase("nl") + name.slice(1) : code;
+}
+/** "Temperatuur in stap 5" of "Vochtgehalte bij eindkeuring". */
+export const measurementText = (field: string, name: string | null | undefined, code = ""): string =>
+  `${field} ${/^Processtap /.test(name ?? "") || !name ? "in" : "bij"} ${stepText(name, code)}`;

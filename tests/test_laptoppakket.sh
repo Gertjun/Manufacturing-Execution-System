@@ -17,6 +17,12 @@ start() { node opstarten.mjs --geen-browser "$@" > /tmp/laptoptest.log 2>&1 & fo
 stopApp() { pkill -INT -f "node opstarten.mjs"; for i in $(seq 1 30); do pgrep -f "node opstarten.mjs" >/dev/null || break; sleep 1; done; }
 pgDraait() { postgres/bin/pg_ctl status -D data/pgdata >/dev/null 2>&1; }
 
+# Bevinding 1: een half uitgepakt pakket start niet en zegt wat te doen; er ontstaat nog geen database.
+mv server/dist/index.js /tmp/pakket-index.js
+if node opstarten.mjs --geen-browser > /tmp/laptoptest.log 2>&1; then fout "onvolledig pakket gestart"; fi
+grep -q "niet volledig uitgepakt: 1 bestand ontbreekt (bijvoorbeeld server/dist/index.js)" /tmp/laptoptest.log || fout "geen duidelijke melding bij onvolledig pakket"
+[ ! -e data/pgdata ] || fout "database gemaakt bij onvolledig pakket"
+mv /tmp/pakket-index.js server/dist/index.js
 start
 grep -q "Eerste keer" /tmp/laptoptest.log || fout "eerste start herkent geen nieuwe installatie"
 grep -q '"ingebouwd": true' instellingen.json || fout "instellingen zonder ingebouwde database"
@@ -147,12 +153,13 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    const {rows:[r]}=await c.query(`
      SELECT NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie
                          WHERE control_recipe_step_id IS NOT NULL OR procedural_element_id IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL) AS zonder_backfill
+        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fabriek.lot WHERE direct_product_id IS NOT NULL) AS zonder_backfill
    `);
    assert.equal(r.zonder_backfill,true,"0186-feiten krijgen geen afgeleide identiteit of niveau");
   }
   for(const [t,nieuweKolommen] of Object.entries({
-   batch:[],lot:[],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
+   batch:[],lot:["direct_product_id"],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
   })){
    const {rows:[r]}=await c.query(
      "SELECT count(*)::int AS n,md5(string_agg(feit::text,',' ORDER BY feit::text)) AS hash "+
@@ -295,8 +302,14 @@ stopApp
 rm -rf data/backups
 # Bevinding 108: rest van een afgebroken kopie telt nooit als back-up en wordt opgeruimd.
 mkdir -p data/backups/.incomplete_backup_fictief && echo fictief > data/backups/.incomplete_backup_fictief/PG_VERSION
+# Punt 162 (D209): de laatste 5 blijven, plus de nieuwste van elke dag van de laatste 7 dagen met een back-up.
+for d in 01 02 03 04 05 06 07 08 09; do mkdir data/backups/backup_2020-01-${d}_080000; done
+for m in 0 1 2 3 4 5; do mkdir data/backups/backup_2020-01-09_090${m}00; done
 
 start
+KEPT=$(ls data/backups | grep '^backup_2020' | tr '\n' ' ')
+[ "$KEPT" = "backup_2020-01-04_080000 backup_2020-01-05_080000 backup_2020-01-06_080000 backup_2020-01-07_080000 backup_2020-01-08_080000 backup_2020-01-09_090200 backup_2020-01-09_090300 backup_2020-01-09_090400 backup_2020-01-09_090500 " ] || fout "verkeerde back-ups bewaard: $KEPT"
+rm -rf data/backups/backup_2020-*
 grep -q "Back-up maken" /tmp/laptoptest.log || fout "geen back-up bij tweede start"
 [ "$(ls data/backups | wc -l)" = "1" ] || fout "back-upmap klopt niet"
 [ ! -e data/backups/.incomplete_backup_fictief ] || fout "onvolledige kopie niet opgeruimd"
@@ -307,6 +320,8 @@ grep -q "^Back-up vastgelegd in het onderhoudslogboek" /tmp/laptoptest.log || fo
 TOK=$(curl -fsS -X POST localhost:3000/auth/login -H 'content-type: application/json' -d '{"gebruikersnaam":"mes.system","wachtwoord":"demo"}' | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const t=JSON.parse(s).token;if(!t)process.exit(1);console.log(t)})') || fout "technische MES-testlogin mislukt"
 SERVER=$(curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK")
 echo "$SERVER" | grep -q '"waarschuwingen":\[\]' || fout "waarschuwingen na back-up"
+# Punt 61 (D209): back-ups waarvan de map weg is, staan niet meer in de lijst.
+echo "$SERVER" | NIEUW=$NIEUW node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const b=JSON.parse(s).recent.filter(x=>x.soort==="backup").map(x=>x.bestand);if(b.join()!==process.env.NIEUW){console.error(b);process.exit(1)}})' || fout "opgeruimde back-ups staan nog in de lijst"
 echo "$SERVER" | grep -q '"maintenance_regime":"laptop"' || fout "onderhoudsvorm laptop niet gemeld (bevinding 109)"
 echo "$SERVER" | grep -q '"laatsteHersteltest":null' || fout "laptop zonder hersteltest toont toch een hersteltest"
 pkill -9 -f "node opstarten.mjs"; sleep 1

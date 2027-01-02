@@ -80,7 +80,7 @@ De integrale acceptatie- en schermreviewruns blijven daadwerkelijk uitvoeren; de
 
 - De schermtests in Chrome draaien op GitHub (`tests/test_schermen.sh`); meet runnerduur per werkelijke run. Een losse portaaltest vraagt verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar.
 - Nieuwe schermtests: geef de browsercontext `timezoneId: "Europe/Amsterdam"` mee (zoals de bestaande). Anders faalt een test rond middernacht op GitHub, waar Chrome in UTC draait.
-- Nieuw scherm in de portalen of het invoerscherm: zet de route erbij in `portaal/e2e/formaten.mjs`, zodat hij in de geldende viewportmatrix wordt getest.
+- Nieuw scherm in de portalen of het invoerscherm: zet de route erbij in `tests/screen-routes.mjs`, zodat `formaten.mjs` en `keyboard.mjs` hem meenemen en hij in de geldende viewportmatrix wordt getest.
 - Een scherm toont zijn kop al tijdens het laden (`toon(kop(...), laden())`). Wacht in een schermtest daarom op de inhoud (een tegel, een rij, een lijst), niet alleen op de kop; anders telt de test een leeg scherm.
 - API-tests lokaal: zet `TEST_APP_DATABASE_URL` in dezelfde shellopdracht als `npm test` (de shell onthoudt niets tussen opdrachten). Zonder die variabele (of gelijk aan `TEST_DATABASE_URL`) stopt de test meteen (#153).
 - Scherm- en databasetests kunnen lokaal draaien met een beschikbare PostgreSQL- en Chrome-installatie en de bestaande testscripts. Afwijkende runtime is ontwikkelbewijs; CI blijft leidend. Voor `tests/test_historische_upgrade.sh` eerst de daarin genoemde basiscommits ophalen (`git fetch --depth=1 origin <sha>`).

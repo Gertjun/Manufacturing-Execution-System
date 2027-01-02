@@ -1,11 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- De oude uitvoeringsfuncties blijven uitsluitend voor de eigenaar en de
--- bevestigde ingang beschikbaar. Een reguliere keuring is geen MES Quality Release.
-CREATE FUNCTION quality_decision_confirmed(p_actor uuid,p_session bigint,p_kind text,
- p_target uuid,p_decision text,p_reason text,p_step text,p_password text)
-RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog,fabriek,public,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.quality_decision_confirmed(p_actor uuid, p_session bigint, p_kind text, p_target uuid, p_decision text, p_reason text, p_step text, p_password text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
 DECLARE v_name text; v_login record; v_product uuid; v_lot uuid;
 BEGIN
  SELECT gebruikersnaam INTO v_name FROM gebruiker
@@ -19,7 +20,7 @@ BEGIN
    JOIN stapregistratie r ON r.id=k.stapregistratie_id WHERE k.id=p_target FOR UPDATE OF k,r;
    IF NOT FOUND THEN RAISE EXCEPTION 'Keuring bestaat niet'; END IF;
    IF NOT authorization_permits(p_actor,'inspection.decide',NULL,v_product,NULL)
-     OR (v_lot IS NOT NULL AND EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=v_lot
+     OR (v_lot IS NOT NULL AND EXISTS (SELECT 1 FROM lot_scope_products(v_lot) b WHERE true
          AND NOT authorization_permits(p_actor,'inspection.decide',NULL,b.product_id,NULL))) THEN
      RETURN 'denied';
    END IF;
@@ -42,7 +43,7 @@ BEGIN
    VALUES(p_target,p_decision,p_reason,p_actor);
  END IF;
  RETURN 'decided';
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION quality_decision_confirmed(uuid,bigint,text,uuid,text,text,text,text) FROM PUBLIC;
 ALTER FUNCTION quality_decision_confirmed(uuid,bigint,text,uuid,text,text,text,text) SET search_path = pg_catalog,fabriek,public,pg_temp;

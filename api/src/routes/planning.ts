@@ -37,6 +37,7 @@ const BatchPlan = Type.Object({
   opmerking: OptTekst,
   vervallen_reden: OptTekst,
   laatste_stap: OptTekst,
+  open_step: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Stap waar de batch nu mee bezig is" })),
   lotnummer: OptTekst,
   voorstel: NulGeheel(),
 });
@@ -47,6 +48,8 @@ const BATCH_PLAN_SQL = `
          b.volgorde, b.product_id::text, p.code || ' – ' || p.naam AS product, b.opmerking, b.vervallen_reden,
          (SELECT s.code FROM stapregistratie r JOIN processtap s ON s.id = r.processtap_id
            WHERE r.batch_id = b.id ORDER BY r.gestart_op DESC LIMIT 1) AS laatste_stap,
+         (SELECT s.code FROM stapregistratie r JOIN processtap s ON s.id = r.processtap_id
+           WHERE r.batch_id = b.id AND r.status = 'open' ORDER BY r.gestart_op DESC LIMIT 1) AS open_step,
          l.lotnummer,
          (SELECT v.nummer FROM lot_voorstel_batch x JOIN lot_voorstel v ON v.id = x.voorstel_id
            WHERE x.batch_id = b.id AND v.status = 'open' LIMIT 1) AS voorstel
@@ -213,6 +216,34 @@ function startWaarschuwing(rijen: StartRij[]): string | null {
   }).join(". ");
 }
 
+const StapCapaciteit = Type.Union([
+  Type.Null(),
+  Type.Object({
+    procent: Type.Integer({ description: "Hoe vol de stap is: de som van aantal/max per product, in procenten (producten met max 0 tellen niet mee)" }),
+    dicht: Type.Boolean({ description: "Er is iets gepland voor een product waarvoor de stap deze dag dicht is (0 %, D69)" }),
+    regels: Type.Array(Type.Object({
+      product: OptTekst,
+      aantal: Type.Integer(),
+      van_week: Type.Integer({ description: "Batches die deze dag starten volgens de weekplanning (alleen bij hun eerste stap)" }),
+      max: NulGeheel({ description: "Capaciteit op deze dag voor dit product, met een afwijking verrekend (D69); 0 = dicht; null = nog niet ingevuld (telt niet mee, #81)" }),
+      reden: Type.Union([Type.Null(), Type.String()], { description: "Reden van een afwijkende capaciteit op deze dag" }),
+    })),
+  }),
+], { description: "Capaciteit van de stap op deze dag; null als er voor de stap geen capaciteit is ingevuld en niets gepland is" });
+/** Per actieve stap de belasting op dag $1 (zie stap_belasting). */
+const STAP_CAPACITEIT_SQL = `
+  SELECT s.code,
+         CASE WHEN EXISTS (SELECT 1 FROM capaciteit_stap c WHERE c.processtap_id = s.id)
+                OR EXISTS (SELECT 1 FROM stap_belasting(s.id, $1::date) b) THEN json_build_object(
+           'procent', coalesce((SELECT round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))) FROM stap_belasting(s.id, $1::date) b
+                                 WHERE b.max_per_dag IS NOT NULL), 0)::int,
+           'dicht', coalesce((SELECT bool_or(b.max_per_dag = 0) FROM stap_belasting(s.id, $1::date) b), false),
+           'regels', coalesce((SELECT json_agg(json_build_object('product', p.code, 'aantal', b.aantal, 'van_week', b.van_week, 'max', b.max_per_dag, 'reden', b.reden)
+                                               ORDER BY p.code NULLS LAST)
+                                 FROM stap_belasting(s.id, $1::date) b LEFT JOIN product p ON p.id = b.product_id), '[]'))
+         END AS capaciteit
+    FROM processtap s WHERE s.actief`;
+
 /** Gemiddeld aantal dagen per maand; de fabriek werkt elke dag even lang (D69, D80). */
 const DAGEN_PER_MAAND = 365 / 12;
 
@@ -256,6 +287,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return reply.status(201).send(p);
     },
   );
+
+  // D189: beginletters, aantal cijfers en volgend lotnummer per product.
+  const Numbering = Type.Object({ product_id: Type.String(), prefix: Type.String(), digits: Type.Integer(), next_number: Type.Integer(), change_no: Type.Integer() }, { additionalProperties: true });
+  app.get("/producten/lotnummering", { schema: { tags: ["planning"], response: { 200: Type.Array(Numbering) } } },
+    async () => (await lees<{ data: never }>(app.db, "SELECT product_lot_numbering_list() AS data"))[0].data);
+  app.get("/producten/lotnummering/zonder-nummer", { preHandler: requiresGlobalExecutionRead, schema: { tags: ["planning"], description: "Per product hoeveel open lots nog geen nummer hebben (D206).",
+    response: { 200: Type.Record(Type.String(), Type.Integer()) } } },
+    async () => (await lees<{ data: never }>(app.db, "SELECT product_lots_without_number() AS data"))[0].data);
+  app.put("/producten/:id/lotnummering", { preHandler: requiresPermission("engineering.product.manage"), schema: { tags: ["planning"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
+    body: Type.Object({ expected_change_no: Type.Union([Type.Null(), Type.Integer({ minimum: 0 })]), prefix: Type.String({ minLength: 1, maxLength: 12 }),
+      digits: Type.Integer({ minimum: 3, maximum: 10 }), next_number: Type.Integer({ minimum: 1, maximum: 9999999999 }) }, { additionalProperties: false }), response: { 200: Numbering } } },
+    async (req) => persoonlijkeTransactie(app.db, req, async (tx) => (await tx.query("SELECT product_lot_numbering_set($1,$2,$3,$4,$5) AS data",
+      [req.params.id, req.body.expected_change_no, req.body.prefix, req.body.digits, req.body.next_number])).rows[0].data));
 
   app.patch(
     "/producten/:id",
@@ -329,6 +373,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 procent: Type.Integer(),
                 dicht: Type.Boolean({ description: "Er is iets gepland in een stap die deze dag dicht is (0 %)" }),
               }), { description: "Stappen die deze dag boven hun capaciteit per stap en product zitten (D55)" })),
+              load: Type.Optional(Type.Array(Type.Object({ stap: Type.String(), naam: Type.String(), capaciteit: StapCapaciteit }),
+                { description: "Per stap met werk op deze dag hoe vol hij is, met de aantallen per product; volste stap eerst (D206)" })),
             })),
             achterstand: Type.Array(BatchPlan),
             ruimte: Type.Array(Type.Object({ product: Type.String(), aantal: Type.Integer() }), {
@@ -355,20 +401,26 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const starts = await lees<StartRij>(app.db, STARTS_SQL, [req.query.van, dagen]);
       const afwijkingen = await lees<{ van: string; tot: string } & Record<string, unknown>>(app.db,
         `${AFWIJKING_SQL} AND a.tot >= $1::date AND a.van <= $1::date + ($2::int - 1) ORDER BY a.procent, a.van`, [req.query.van, dagen]);
-      const vol = await lees<{ dag: string; stap: string; procent: number; dicht: boolean }>(
+      // Eén keer rekenen per dag en stap (D206): hieruit volgen zowel de stappen die te vol zijn als de uitleg per product.
+      const load = await lees<{ day: string; stap: string; naam: string; capaciteit: { procent: number; ratio: number; dicht: boolean; regels: { max: number | null }[] } }>(
         app.db,
-        `SELECT to_char(d, 'YYYY-MM-DD') AS dag, s.code AS stap,
-                coalesce(round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))), 0)::int AS procent,
-                bool_or(b.max_per_dag = 0) AS dicht
+        `SELECT to_char(d, 'YYYY-MM-DD') AS day, s.code AS stap, s.naam, json_build_object(
+                'procent', coalesce(round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))), 0)::int,
+                'ratio', coalesce(sum(b.aantal::numeric / nullif(b.max_per_dag, 0)), 0),
+                'dicht', coalesce(bool_or(b.max_per_dag = 0), false),
+                'regels', json_agg(json_build_object('product', p.code, 'aantal', b.aantal, 'van_week', b.van_week, 'max', b.max_per_dag, 'reden', b.reden) ORDER BY p.code NULLS LAST)) AS capaciteit
            FROM generate_series($1::date, $1::date + ($2 - 1), interval '1 day') d
            CROSS JOIN processtap s
            CROSS JOIN LATERAL stap_belasting(s.id, d::date) b
-          WHERE s.actief AND b.max_per_dag IS NOT NULL
-          GROUP BY d, s.code, s.volgorde
-         HAVING bool_or(b.max_per_dag = 0) OR sum(b.aantal::numeric / nullif(b.max_per_dag, 0)) > 1
+           LEFT JOIN product p ON p.id = b.product_id
+          WHERE s.actief
+          GROUP BY d, s.code, s.naam, s.volgorde
           ORDER BY d, s.volgorde`,
         [req.query.van, dagen],
       );
+      const vol = load.filter((x) => x.capaciteit.dicht || x.capaciteit.ratio > 1);
+      const fullestFirst = (a: (typeof load)[number], b: (typeof load)[number]) =>
+        Number(b.capaciteit.dicht) - Number(a.capaciteit.dicht) || b.capaciteit.procent - a.capaciteit.procent;
       const lijst = Array.from({ length: dagen }, (_, i) => {
         const dag = plusDagenIso(req.query.van, i);
         const batches = rijen.filter((r) => r.dag === dag);
@@ -376,7 +428,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           dag, batches, bezet: batches.filter((b) => b.status !== "vervallen").length,
           producten: starts.filter((r) => r.dag === dag).map(({ product, naam, aantal, max, reden }) => ({ product, naam, aantal, max, reden })),
           afwijkingen: afwijkingen.filter((a) => a.van <= dag && a.tot >= dag),
-          stappen_vol: vol.filter((v) => v.dag === dag).map(({ stap, procent, dicht }) => ({ stap, procent, dicht })),
+          stappen_vol: vol.filter((v) => v.day === dag).map(({ stap, capaciteit: { procent, dicht } }) => ({ stap, procent, dicht })),
+          load: load.filter((x) => x.day === dag).sort(fullestFirst).map(({ stap, naam, capaciteit }) => ({ stap, naam, capaciteit })),
         };
       });
       const ruimte = new Map<string, number>();
@@ -527,34 +580,6 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   );
 
   // ---------- Capaciteit per stap en product (D55) ----------
-  const StapCapaciteit = Type.Union([
-    Type.Null(),
-    Type.Object({
-      procent: Type.Integer({ description: "Hoe vol de stap is: de som van aantal/max per product, in procenten (producten met max 0 tellen niet mee)" }),
-      dicht: Type.Boolean({ description: "Er is iets gepland voor een product waarvoor de stap deze dag dicht is (0 %, D69)" }),
-      regels: Type.Array(Type.Object({
-        product: OptTekst,
-        aantal: Type.Integer(),
-        van_week: Type.Integer({ description: "Batches die deze dag starten volgens de weekplanning (alleen bij hun eerste stap)" }),
-        max: NulGeheel({ description: "Capaciteit op deze dag voor dit product, met een afwijking verrekend (D69); 0 = dicht; null = nog niet ingevuld (telt niet mee, #81)" }),
-        reden: Type.Union([Type.Null(), Type.String()], { description: "Reden van een afwijkende capaciteit op deze dag" }),
-      })),
-    }),
-  ], { description: "Capaciteit van de stap op deze dag; null als er voor de stap geen capaciteit is ingevuld en niets gepland is" });
-  /** Per actieve stap de belasting op dag $1 (zie stap_belasting). */
-  const STAP_CAPACITEIT_SQL = `
-    SELECT s.code,
-           CASE WHEN EXISTS (SELECT 1 FROM capaciteit_stap c WHERE c.processtap_id = s.id)
-                  OR EXISTS (SELECT 1 FROM stap_belasting(s.id, $1::date) b) THEN json_build_object(
-             'procent', coalesce((SELECT round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))) FROM stap_belasting(s.id, $1::date) b
-                                   WHERE b.max_per_dag IS NOT NULL), 0)::int,
-             'dicht', coalesce((SELECT bool_or(b.max_per_dag = 0) FROM stap_belasting(s.id, $1::date) b), false),
-             'regels', coalesce((SELECT json_agg(json_build_object('product', p.code, 'aantal', b.aantal, 'van_week', b.van_week, 'max', b.max_per_dag, 'reden', b.reden)
-                                                 ORDER BY p.code NULLS LAST)
-                                   FROM stap_belasting(s.id, $1::date) b LEFT JOIN product p ON p.id = b.product_id), '[]'))
-           END AS capaciteit
-      FROM processtap s WHERE s.actief`;
-
   // ---------- Dagplanning per stap ----------
   app.get(
     "/stappen",
@@ -569,6 +594,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             Type.Object({
               code: Type.String(), naam: Type.String(), niveau: Type.String(), is_lot_stap: Type.Boolean(), items: Type.Array(PlanItem),
               capaciteit: Type.Optional(StapCapaciteit),
+              week_starts: Type.Optional(Type.Array(Type.Object({ nummer: Type.String(), product: OptTekst, status: Type.String() }),
+                { description: "Batches die deze dag volgens de Weekplanning in deze stap beginnen en hier niet apart staan (D206)" })),
             }),
           ),
         },
@@ -578,10 +605,20 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const stappen = await lees<{ code: string }>(app.db, "SELECT code, naam, niveau, is_lot_stap FROM processtap WHERE actief ORDER BY volgorde");
       const items = await lees<{ stap: string }>(app.db, `${PLAN_ITEMS_SQL} WHERE sp.dag = $1 ORDER BY s.volgorde, sp.volgorde`, [req.query.dag]);
       const cap = new Map((await lees<{ code: string; capaciteit: unknown }>(app.db, STAP_CAPACITEIT_SQL, [req.query.dag])).map((c) => [c.code, c.capaciteit]));
-      return stappen.map((s) => ({ ...s, items: items.filter((i) => i.stap === s.code), capaciteit: cap.get(s.code) ?? null })) as never;
+      const starts = await lees<{ stap: string; nummer: string; product: string | null; status: string }>(app.db,
+        `SELECT s.code AS stap, b.batchnummer AS nummer, p.code || ' – ' || p.naam AS product,
+                CASE WHEN b.status = 'gepland' THEN 'gepland' WHEN batch_stap_gedaan(b.id, s.id) THEN 'gedaan' ELSE 'bezig' END AS status
+           FROM batch b JOIN processtap s ON s.id = batch_route_eerste(b.id) LEFT JOIN product p ON p.id = b.product_id
+          WHERE b.geplande_dag = $1 AND b.status <> 'vervallen' AND NOT EXISTS (SELECT 1 FROM stapplanning sp WHERE sp.batch_id = b.id AND sp.processtap_id = s.id)
+          ORDER BY b.volgorde NULLS LAST, b.batchnummer`, [req.query.dag]);
+      return stappen.map((s) => ({ ...s, items: items.filter((i) => i.stap === s.code), capaciteit: cap.get(s.code) ?? null,
+        week_starts: starts.filter((x) => x.stap === s.code).map(({ stap: _, ...x }) => x) })) as never;
     },
   );
 
+  /** Stappen die per batch lopen: volgens Beheer, of volgens het recept van een batch die nu in dit overzicht staat (D200). */
+  const PER_BATCH = `(s.niveau = 'batch' OR EXISTS (SELECT 1 FROM batch pb CROSS JOIN LATERAL batch_execution_route(pb.id) pr
+    WHERE pr.processtap_id = s.id AND pb.status IN ('gepland', 'in_productie', 'in_beoordeling') AND pb.lot_id IS NULL))`;
   app.get(
     "/route",
     {
@@ -610,7 +647,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async () => {
       const stappen = await lees<{ code: string }>(app.db,
-        "SELECT code, naam, is_lot_stap FROM processtap WHERE actief AND (niveau = 'batch' OR is_lot_stap) ORDER BY volgorde");
+        `SELECT code, naam, is_lot_stap FROM processtap s WHERE actief AND (is_lot_stap OR ${PER_BATCH}) ORDER BY volgorde`);
       const rijen = await lees<{ batchnummer: string; stap: string; stand: string | null; dag: string | null; waarschuwing: string | null }>(
         app.db,
         `WITH bb AS (
@@ -620,10 +657,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
              FROM batch b LEFT JOIN product p ON p.id = b.product_id
             WHERE b.status IN ('gepland', 'in_productie', 'in_beoordeling') AND b.lot_id IS NULL
          ), st AS (
-           SELECT id, code, volgorde FROM processtap WHERE actief AND niveau = 'batch'
+           SELECT id, code, volgorde FROM processtap s WHERE actief AND NOT is_lot_stap AND ${PER_BATCH}
          ), cel AS (
            SELECT bb.*, st.id AS stap_id, st.code AS stap, st.volgorde AS stapvolgorde,
-                  in_route(bb.product_id, st.id) AS in_route,
+                  EXISTS (SELECT 1 FROM batch_execution_route(bb.id) r WHERE r.processtap_id = st.id) AS in_route,
                   (SELECT r.status FROM stapregistratie r
                     WHERE r.batch_id = bb.id AND r.processtap_id = st.id AND r.status <> 'afgebroken'
                     ORDER BY r.poging DESC LIMIT 1) AS reg,
@@ -631,7 +668,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                     WHERE r.batch_id = bb.id AND r.processtap_id = st.id AND r.status = 'afgerond'
                     ORDER BY r.poging DESC LIMIT 1) AS klaar_op,
                   (SELECT min(d) FROM (SELECT sp.dag AS d FROM stapplanning sp WHERE sp.batch_id = bb.id AND sp.processtap_id = st.id
-                                        UNION ALL SELECT bb.geplande_dag WHERE st.id = route_eerste(bb.product_id, 'batch')) z) AS plandag
+                                        UNION ALL SELECT bb.geplande_dag WHERE st.id = batch_route_eerste(bb.id)) z) AS plandag
              FROM bb CROSS JOIN st
          )
          SELECT batchnummer, status, product, voorstel, to_char(coalesce(geplande_dag, aangemaakt_op::date), 'YYYY-MM-DD') AS startdag,
@@ -696,42 +733,28 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!stap) throw niet("Stap");
       const dag = req.query.dag ?? null;
       if (stap.is_lot_stap) {
-        return lees(
-          app.db,
-          `SELECT 'voorstel' AS soort, v.nummer::text AS nummer,
-                  NOT EXISTS (SELECT 1 FROM lot_voorstel_batch x JOIN batch b ON b.id = x.batch_id
-                               WHERE x.voorstel_id = v.id AND b.batchnummer NOT IN (SELECT nummer FROM werkvoorraad($1))) AS klaar,
-                  (SELECT string_agg(b.batchnummer, ', ' ORDER BY b.batchnummer) FROM lot_voorstel_batch x JOIN batch b ON b.id = x.batch_id
-                    WHERE x.voorstel_id = v.id) AS toelichting,
-                  ${vorigeSql("$2::uuid", "NULL::uuid", "NULL::uuid", "v.id", "coalesce($3::date, current_date)")} AS vorige
-             FROM lot_voorstel v WHERE v.status = 'open' ORDER BY v.nummer`,
-          [req.query.stap, stap.id, dag],
-        ) as never;
+        return []; // D191: batches deel je in bij Productieorders en werkuitgifte
       }
-      if (stap.niveau === "lot") {
-        return lees(
-          app.db,
-          `SELECT 'lot' AS soort, l.lotnummer AS nummer, l.lotnummer IN (SELECT nummer FROM werkvoorraad($1)) AS klaar, NULL AS toelichting,
-                  ${vorigeSql("$2::uuid", "NULL::uuid", "l.id", "NULL::uuid", "coalesce($3::date, current_date)")} AS vorige
-             FROM lot l
-            WHERE in_route(lot_product(l.id), $2)
-              AND (l.status = 'in_productie'
-                   OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open' AND h.processtap_id = $2))
-            ORDER BY 3 DESC, l.lotnummer`,
-          [req.query.stap, stap.id, dag],
-        ) as never;
-      }
+      // D200: het recept bepaalt of deze stap per batch of per lot loopt; de lijst kan dus beide bevatten. Zonder recept geldt de instelling van de stap.
       return lees(
         app.db,
-        `SELECT 'batch' AS soort, b.batchnummer AS nummer, b.batchnummer IN (SELECT nummer FROM werkvoorraad($1)) AS klaar,
-                concat_ws(' · ', p.code, CASE WHEN b.status = 'gepland' THEN 'gepland voor ' || to_char(b.geplande_dag, 'DD-MM') END) AS toelichting,
-                ${vorigeSql("$2::uuid", "b.id", "NULL::uuid", "NULL::uuid", "coalesce($3::date, current_date)")} AS vorige
+        `SELECT * FROM (
+         SELECT 'lot' AS soort, l.lotnummer AS nummer, l.lotnummer IN (SELECT nummer FROM werkvoorraad($1)) AS klaar, NULL AS toelichting,
+                ${vorigeSql("$2::uuid", "NULL::uuid", "l.id", "NULL::uuid", "coalesce($3::date, current_date)")} AS vorige, NULL::date AS dag, NULL::int AS volgorde
+           FROM lot l
+          WHERE EXISTS (SELECT 1 FROM lot_execution_route(l.id) r WHERE r.processtap_id = $2)
+            AND (l.status = 'in_productie'
+                 OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open' AND h.processtap_id = $2))
+         UNION ALL
+         SELECT 'batch', b.batchnummer, b.batchnummer IN (SELECT nummer FROM werkvoorraad($1)),
+                concat_ws(' · ', p.code, CASE WHEN b.status = 'gepland' THEN 'gepland voor ' || to_char(b.geplande_dag, 'DD-MM') END),
+                ${vorigeSql("$2::uuid", "b.id", "NULL::uuid", "NULL::uuid", "coalesce($3::date, current_date)")}, coalesce(b.geplande_dag, b.aangemaakt_op::date), b.volgorde
            FROM batch b LEFT JOIN product p ON p.id = b.product_id
           WHERE b.status IN ('gepland', 'in_productie', 'in_beoordeling')
-            AND in_route(b.product_id, $2)
+            AND EXISTS (SELECT 1 FROM batch_execution_route(b.id) r WHERE r.processtap_id = $2)
             AND (NOT batch_stap_gedaan(b.id, $2)   -- ook een batch die na een herbewerking deze stap opnieuw doet (#61)
-                 OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id = b.id AND h.status = 'open' AND h.processtap_id = $2))
-          ORDER BY 3 DESC, coalesce(b.geplande_dag, b.aangemaakt_op::date), b.volgorde NULLS LAST, b.batchnummer`,
+                 OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id = b.id AND h.status = 'open' AND h.processtap_id = $2))) x
+          ORDER BY klaar DESC, soort, dag, volgorde NULLS LAST, nummer`,
         [req.query.stap, stap.id, dag],
       ) as never;
     },
@@ -765,10 +788,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           volgorde++;
           let kolom: string;
           let sql: string;
-          if (stap.is_lot_stap) { kolom = "voorstel_id"; sql = "SELECT id FROM lot_voorstel WHERE nummer = $1::int"; }
-          else if (stap.niveau === "lot") { kolom = "lot_id"; sql = "SELECT id FROM lot WHERE lotnummer = $1"; }
-          else { kolom = "batch_id"; sql = "SELECT id FROM batch WHERE batchnummer = $1"; }
-          if (stap.is_lot_stap && !/^\d+$/.test(item.nummer)) throw new ApiFout(400, `Voor deze stap plan je een lotvoorstel (nummer), niet ${item.nummer}`);
+          if (stap.is_lot_stap) throw new ApiFout(409, "In de lotstap plan je niets meer apart: deel batches in een lot in bij Productieorders en werkuitgifte");
+          else if ((await tx.query("SELECT 1 FROM batch WHERE batchnummer = $1", [item.nummer])).rowCount) { kolom = "batch_id"; sql = "SELECT id FROM batch WHERE batchnummer = $1"; }
+          else { kolom = "lot_id"; sql = "SELECT id FROM lot WHERE lotnummer = $1"; }
           const { rows: gevonden } = await tx.query(sql, [item.nummer]);
           if (!gevonden[0]) throw new ApiFout(404, `Onbekend: ${item.nummer}`);
           await tx.query(
@@ -805,21 +827,22 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             afwijkingen: Type.Array(Afwijking),
             uren_per_dag: Type.Optional(Type.Number({ description: "Productie-uren per dag: de actieve diensten samen" })),
             dagen_per_maand: Type.Optional(Type.Number({ description: "Gemiddeld aantal dagen per maand (365/12); de fabriek werkt elke dag (D69)" })),
-            producten: Type.Optional(Type.Array(Type.Object({ id: Type.String(), code: Type.String(), naam: Type.String(), batchgewicht_kg: NulGetal() }))),
+            producten: Type.Optional(Type.Array(Type.Object({ id: Type.String(), code: Type.String(), naam: Type.String(), batchgewicht_kg: NulGetal(),
+              lot_batches: Type.Optional(Type.Integer({ description: "Batches per lot volgens het geldende recept; 1 bij een lot zonder batches (sinds 0304)" })) }))),
           }),
         },
       },
     },
     async () => {
       const per_stap = await lees<{ max_per_dag: number | null }>(app.db,
-        `SELECT p.code AS product, p.naam AS productnaam, s.code AS stap, s.naam AS stapnaam, s.niveau, c.max_per_dag,
+        `SELECT p.code AS product, p.naam AS productnaam, s.code AS stap, s.naam AS stapnaam, product_step_level(p.id, s.id) AS niveau, c.max_per_dag,
                 c.kg_per_dag::float AS kg_per_dag, CASE WHEN c.kg_per_dag IS NULL THEN c.stuks_per_dag END AS stuks_per_dag,
                 gewicht_per_item(p.id, s.id)::float AS gewicht
            FROM capaciteit_route c JOIN processtap s ON s.id = c.processtap_id JOIN product p ON p.id = c.product_id
           ORDER BY p.code, c.plek`);
       const afwijkingen = await lees(app.db, `${AFWIJKING_SQL} AND a.tot >= current_date - 30 ORDER BY a.van, a.tot, s.volgorde NULLS FIRST, p.code NULLS FIRST`);
       const [u] = await lees<{ uren: number }>(app.db, "SELECT productie_uren_per_dag()::float AS uren");
-      const producten = await lees(app.db, "SELECT id::text, code, naam, batchgewicht_kg::float AS batchgewicht_kg FROM product WHERE actief ORDER BY code");
+      const producten = await lees(app.db, "SELECT id::text, code, naam, batchgewicht_kg::float AS batchgewicht_kg, product_lot_batches(id) AS lot_batches FROM product WHERE actief ORDER BY code");
       return { per_stap, nog_invullen: per_stap.filter((r) => r.max_per_dag === null).length, afwijkingen,
         uren_per_dag: u.uren, dagen_per_maand: DAGEN_PER_MAAND, producten } as never;
     },
@@ -957,7 +980,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 to_char(coalesce(b.geplande_dag, coalesce(b.gestart_op, b.aangemaakt_op)::date), 'YYYY-MM-DD') AS dag, '{}'::text[] AS batches
            FROM batch b LEFT JOIN product p ON p.id = b.product_id WHERE b.batchnummer = ANY($1)
          UNION ALL
-         SELECT l.lotnummer, 'lot', (SELECT string_agg(DISTINCT p.code || ' ' || p.naam, ', ') FROM batch x JOIN product p ON p.id = x.product_id WHERE x.lot_id = l.id),
+         SELECT l.lotnummer, 'lot', (SELECT string_agg(DISTINCT p.code || ' ' || p.naam, ', ') FROM lot_scope_products(l.id) x JOIN product p ON p.id = x.product_id),
                 to_char(l.aangemaakt_op, 'YYYY-MM-DD'), coalesce((SELECT array_agg(x.batchnummer ORDER BY x.batchnummer) FROM batch x WHERE x.lot_id = l.id), '{}')
            FROM lot l WHERE l.lotnummer = ANY($1)`,
         [nummers],
@@ -966,7 +989,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  // ---------- Lotvoorstellen ----------
+  // ---------- Lotvoorstellen (D191: alleen nog lezen; oudere schermen vragen hierom) ----------
   app.get(
     "/lotvoorstellen",
     {
@@ -984,89 +1007,6 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           ? `${VOORSTEL_SQL} ORDER BY (v.status = 'open') DESC, v.nummer DESC LIMIT 50`
           : `${VOORSTEL_SQL} WHERE v.status = 'open' ORDER BY v.nummer`,
       ) as never,
-  );
-
-  app.get(
-    "/lotkandidaten",
-    {
-      preHandler: requiresGlobalExecutionRead,
-      schema: {
-        tags: ["planning"],
-        description: "Batches die je in een lotvoorstel kunt zetten: nog geen lot, niet afgekeurd of vervallen. 'voorstel' = staat al in dit open voorstel.",
-        response: {
-          200: Type.Array(Type.Object({
-            batchnummer: Type.String(), status: Type.String(), product: OptTekst, dag: Type.Union([Type.Null(), Dag]),
-            laatste_stap: OptTekst, klaar_voor_lot: Type.Boolean(), voorstel: NulGeheel(),
-          })),
-        },
-      },
-    },
-    async () =>
-      lees(
-        app.db,
-        `SELECT x.batchnummer, x.status, x.product, x.dag, x.laatste_stap, x.voorstel,
-                x.status = 'in_productie' AND batch_klaar_voor_lot((SELECT id FROM batch WHERE batchnummer = x.batchnummer)) AS klaar_voor_lot
-           FROM (${BATCH_PLAN_SQL} WHERE b.status IN ('gepland', 'in_productie', 'in_beoordeling')) x
-          ORDER BY 7 DESC, x.dag, x.volgorde NULLS LAST, x.batchnummer`,
-      ) as never,
-  );
-
-  const VoorstelInvoer = Type.Object({
-    batchnummers: Type.Array(BatchNummer, { minItems: 4, maxItems: 4 }),
-    opmerking: Type.Optional(Type.Union([Type.Null(), Type.String({ maxLength: 300 })])),
-  });
-
-  app.post(
-    "/lotvoorstellen",
-    {
-      preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], description: "Gesloten (D130/L4, #147): geeft 409; een lot ontstaat uit een work request in de lotstap.", body: VoorstelInvoer, response: { 201: Voorstel } },
-    },
-    async (req, reply) => {
-      const id = await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const ids = await batchIds(tx, req.body.batchnummers);
-        const { rows } = await tx.query("SELECT planning_save_legacy_proposal(NULL, $1, $2) AS id", [ids, req.body.opmerking ?? null]);
-        return rows[0].id as string;
-      });
-      const [v] = await lees(app.db, `${VOORSTEL_SQL} WHERE v.id = $1`, [id]);
-      return reply.status(201).send(v as never);
-    },
-  );
-
-  app.put(
-    "/lotvoorstellen/:nummer",
-    {
-      preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], description: "Gesloten (D130/L4, #147): een open voorstel wijzigen geeft 409; gebruiken of laten vervallen kan nog.", params: Type.Object({ nummer: Type.Integer() }), body: VoorstelInvoer, response: { 200: Voorstel } },
-    },
-    async (req) => {
-      await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const { rows } = await tx.query("SELECT id FROM lot_voorstel WHERE nummer = $1", [req.params.nummer]);
-        if (!rows[0]) throw niet("Lotvoorstel");
-        const ids = await batchIds(tx, req.body.batchnummers);
-        await tx.query("SELECT planning_save_legacy_proposal($1, $2, $3)", [rows[0].id, ids, req.body.opmerking ?? null]);
-      });
-      const [v] = await lees(app.db, `${VOORSTEL_SQL} WHERE v.nummer = $1`, [req.params.nummer]);
-      return v as never;
-    },
-  );
-
-  app.post(
-    "/lotvoorstellen/:nummer/vervallen",
-    {
-      preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], params: Type.Object({ nummer: Type.Integer() }), response: { 204: Type.Null() } },
-    },
-    async (req, reply) => {
-      await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const { rows } = await tx.query(
-          "SELECT planning_cancel_legacy_proposal($1) AS id",
-          [req.params.nummer],
-        );
-        if (!rows[0]?.id) throw new ApiFout(422, "Alleen een open voorstel kan vervallen");
-      });
-      return reply.status(204).send(null);
-    },
   );
 };
 

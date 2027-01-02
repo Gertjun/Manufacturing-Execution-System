@@ -76,19 +76,25 @@ def both(number, product):
 
 
 with db.transaction():
-    lots = db.execute("""SELECT l.lotnummer FROM lot l JOIN lot_contract_snapshot s ON s.lot_id=l.id ORDER BY 1""").fetchall()
+    lots = db.execute("""SELECT l.lotnummer FROM lot l JOIN lot_contract_snapshot s ON s.lot_id=l.id
+        WHERE l.direct_product_id IS NULL ORDER BY 1""").fetchall()
     vectors = {}
     for (number,) in ([] if FULL_ONLY else lots):
         vectors[number] = vector(read(number)[0])
-    # G-H3a-B6 F03: the fixed official dataset: exactly 134 contract lots covering all four limit kinds.
+    # G-H3a-B6 F03: the fixed official dataset: exactly 135 contract lots (134 plus SCN-NIVEAU, D200) covering all four limit kinds.
     kinds = {r[0] for r in db.execute("""SELECT x->>'basis'||CASE WHEN (x->>'deferred')::boolean THEN ':deferred'
         WHEN x->>'basis'='measured_mass' THEN ':summed' ELSE '' END FROM lot_contract_snapshot s
-        CROSS JOIN jsonb_array_elements(s.evidence#>'{candidate,formation_limits}') x""")}
-    check("F03 fixture: 134 real contract lots with fixed, batch_count, summed and deferred measured limits",
-          len(lots) == 134 and kinds == {"fixed", "batch_count", "measured_mass:summed", "measured_mass:deferred"}, (len(lots), kinds))
+        CROSS JOIN jsonb_array_elements(s.evidence#>'{candidate,formation_limits}') x
+        WHERE NOT EXISTS (SELECT 1 FROM lot l WHERE l.id=s.lot_id AND l.direct_product_id IS NOT NULL)""")}
+    check("F03 fixture: 135 real contract lots with fixed, batch_count, summed and deferred measured limits",
+          len(lots) == 135 and kinds == {"fixed", "batch_count", "measured_mass:summed", "measured_mass:deferred"}, (len(lots), kinds))
     check(f"R02 all {len(lots)} real contract lots read with the complete positive vector",
           FULL_ONLY or (len(lots) > 0 and all(v == POSITIVE for v in vectors.values())),
           [n for n, v in vectors.items() if v != POSITIVE][:5])
+    # D199: a lot without batches has no composition; it has its own passport and never a made-up genealogy here.
+    direct = [n for (n,) in db.execute("SELECT lotnummer FROM lot WHERE direct_product_id IS NOT NULL ORDER BY 1").fetchall()]
+    check("D199 lots without batches: no composition reading, legacy reader included",
+          len(direct) == 3 and all(x is None for n in direct for x in read(n)), direct)
     # A real lot with a summed measured limit and at least two distinct sources.
     number, lot, product, rule = db.execute("""SELECT l.lotnummer,l.id,(s.evidence#>>'{candidate,source_evidence,product_id}')::uuid,x->>'rule_id'
         FROM lot l JOIN lot_contract_snapshot s ON s.lot_id=l.id

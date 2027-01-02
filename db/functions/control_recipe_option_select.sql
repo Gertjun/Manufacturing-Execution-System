@@ -1,9 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Klasse 1: de uitvoerder kiest een vooraf goedgekeurde keuze, vóór de start van de stap. Direct actief, geen goedkeuring.
-CREATE FUNCTION control_recipe_option_select(p_id uuid,p_batch uuid,p_parameter text,p_option text,p_remark text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_option_select(p_id uuid, p_batch uuid, p_parameter text, p_option text, p_remark text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; prev control_recipe_change%ROWTYPE; cr control_recipe%ROWTYPE; j job_order%ROWTYPE; rev uuid; t jsonb; nv jsonb;
     fp text; ver uuid; why text; rv uuid; reason text;
 BEGIN
@@ -29,7 +32,7 @@ BEGIN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om deze batch uit te voeren' USING ERRCODE='42501';
     END IF;
     IF j.status NOT IN ('dispatched','in_execution') THEN
-        RAISE EXCEPTION 'Een uitvoeringskeuze kan alleen bij een vrijgegeven of gestarte batch' USING ERRCODE='55000';
+        RAISE EXCEPTION 'Een uitvoeringskeuze kan alleen bij een uitgegeven of gestarte batch' USING ERRCODE='55000';
     END IF;
     IF EXISTS (SELECT 1 FROM control_recipe_change WHERE control_recipe_id=cr.id AND status='requested') THEN
         RAISE EXCEPTION 'Er loopt een wijzigingsaanvraag voor deze Control Recipe; kies na de afhandeling' USING ERRCODE='55000';
@@ -53,4 +56,4 @@ BEGIN
     rv:=control_recipe_change_apply(p_id,actor);
     UPDATE control_recipe_change SET status='activated',closed_by=actor,closed_at=clock_timestamp() WHERE id=p_id;
     RETURN jsonb_build_object('status','activated','id',p_id,'revision',(SELECT revision FROM control_recipe_revision WHERE id=rv));
-END $$;
+END $function$;

@@ -35,7 +35,7 @@ BEGIN
   IF w.lot_id IS DISTINCT FROM target OR w.status<>'lot_formed' OR w.nominal_batch_count<>f.nominal_batch_count
    OR NOT isfinite(f.formed_at) OR f.actual_batch_count<>jsonb_array_length(f.composition)
    OR f.actual_batch_count NOT BETWEEN 1 AND 50
-   OR (f.approval_required AND f.actual_batch_count<>f.nominal_batch_count AND f.approved_by IS DISTINCT FROM f.formed_by)
+   OR (f.approval_required AND f.actual_batch_count<>f.nominal_batch_count AND f.approved_by IS NULL)
    THEN state:='inconsistent'; END IF;
  -- Without a parent no formation is proven; modern residue there is a contradiction (G-H3a-B2 N04).
  -- G-H3a-B3 F06: both writers create the parent together with the claiming work request and its status
@@ -279,7 +279,8 @@ BEGIN
    IF contract IS NULL THEN route_state:='inconsistent'; END IF;
   END IF;
  END IF;
- SELECT jsonb_agg(jsonb_build_object('batch_id',id,'batch_number',batchnummer) ORDER BY batchnummer,id)
+ SELECT jsonb_agg(jsonb_build_object('batch_id',id,'batch_number',batchnummer,
+    'production_order_code',(SELECT po.code FROM job_order jo JOIN production_order po ON po.id=jo.production_order_id WHERE jo.batch_id=batch.id)) ORDER BY batchnummer,id)
   INTO current_rows FROM batch WHERE id=ANY(current_ids);
  IF route_state='recorded' THEN
   SELECT jsonb_build_object('lot_id',target,'work_request_id',w.id,'work_request_code',w.code,

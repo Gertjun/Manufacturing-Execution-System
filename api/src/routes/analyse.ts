@@ -4,7 +4,7 @@ import { requiresGlobalExecutionRead, personalSession } from "../modules/authori
 import type { FastifyRequest } from "fastify";
 import { lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
-import { Markering, StapCode, NulGetal, NulGeheel, MeasurementEvidence } from "./schemas.js";
+import { Markering, StapCode, NulGetal, NulGeheel, MeasurementEvidence, MeasurementNote } from "./schemas.js";
 import { Stilstand, STILSTAND_SQL } from "./stilstand.js";
 import { cpk, regelkaart, REGELS, MIN_PUNTEN } from "../regelkaart.js";
 
@@ -39,7 +39,7 @@ const WAARDEN_SQL = `
          w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
          w.markering, w.ingevoerd_op, o.naam AS operator, p.naam AS pc,
          (w.vervangt_waarde_id IS NOT NULL) AS gecorrigeerd,
-         r.product_id, pr.code AS product
+         r.product_id, pr.code AS product, pr.naam AS product_name, s.naam AS stapnaam, v.measurement_purpose AS purpose
     FROM waarde_actueel w
     JOIN stapregistratie r ON r.id = w.stapregistratie_id
     LEFT JOIN product pr ON pr.id = r.product_id
@@ -146,6 +146,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               door: Type.String(),
               laatst_afgeronde_stap: OptTekst,
               afwijkingen: Type.Integer(),
+              product: Type.Optional(OptTekst), product_name: Type.Optional(OptTekst),
             }),
           ),
         },
@@ -154,7 +155,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async () =>
       lees(
         app.db,
-        `SELECT b.batchnummer, d.besloten_op AS sinds, d.reden, g.gebruikersnaam AS door,
+        `SELECT b.batchnummer, d.besloten_op AS sinds, d.reden, g.gebruikersnaam AS door, pr.code AS product, pr.naam AS product_name,
                 (SELECT s.code FROM stapregistratie r JOIN processtap s ON s.id = r.processtap_id
                   WHERE r.batch_id = b.id AND r.status = 'afgerond' ORDER BY s.volgorde DESC LIMIT 1) AS laatst_afgeronde_stap,
                 (SELECT count(*) FROM waarde_actueel w JOIN stapregistratie r ON r.id = w.stapregistratie_id
@@ -162,6 +163,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            FROM batch b
            JOIN LATERAL (SELECT * FROM batch_besluit x WHERE x.batch_id = b.id ORDER BY x.besloten_op DESC LIMIT 1) d ON true
            JOIN gebruiker g ON g.id = d.besloten_door
+           LEFT JOIN product pr ON pr.id = b.product_id
           WHERE b.status = 'in_beoordeling'
           ORDER BY d.besloten_op`,
       ) as never,
@@ -180,6 +182,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           stapcode: Type.Optional(StapCode),
           veld: Type.Optional(Type.String({ examples: ["S5.1"] })),
           markering: Type.Optional(Type.Union([Type.Literal("buiten_tolerantie"), Type.Literal("buiten_grens")])),
+          purpose: Type.Optional(Type.Union([Type.Literal("process"), Type.Literal("product")], { description: "Alleen procesmetingen of alleen productmetingen (#158); leeg = alles" })),
           limiet: Type.Optional(Type.Integer({ minimum: 1, maximum: 2000, default: 500 })),
         }),
         response: {
@@ -205,8 +208,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               gecorrigeerd: Type.Boolean(),
               ingevoerd_op: Tijd,
               product: Type.Optional(OptTekst),
+              product_name: Type.Optional(OptTekst), stapnaam: Type.Optional(Type.String()), purpose: Type.Optional(Type.String()),
               nageleverd: Type.Optional(Type.Boolean()),
               ...MeasurementEvidence,
+              // D193 (95): recept, toelichtingen en de stand van de beoordeling.
+              registration_id: Type.Optional(Type.String({ format: "uuid" })),
+              recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({ code: Type.String(), revision: Type.Integer() })])),
+              notes: Type.Optional(Type.Array(MeasurementNote)),
+              correction_open: Type.Optional(Type.Boolean()),
+              inspection: Type.Optional(Type.Union([Type.Null(), Type.Object({ status: Type.String(), decided_by: OptTekst, decided_at: OptTekst })])),
+              subject_status: Type.Optional(OptTekst),
             }),
           ),
         },
@@ -214,17 +225,33 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const q = req.query;
-      return lees(
+      const rows = await lees<{ registration_id: string; field_id: string }>(
         app.db,
         `SELECT x.*, ${measurementEvidenceColumns} FROM (SELECT * FROM (${WAARDEN_SQL}) x
           WHERE markering <> 'ok' AND ${PERIODE_SQL("ingevoerd_op", 1, 2)}
             AND ($3::text IS NULL OR stap = $3) AND ($4::text IS NULL OR veld = $4) AND ($5::text IS NULL OR markering = $5)
-            AND ${PRODUCT_SQL("product_id", 7)}
+            AND ${PRODUCT_SQL("product_id", 7)} AND ($8::text IS NULL OR purpose = $8)
           ORDER BY ingevoerd_op DESC, id LIMIT $6) x
           ${measurementEvidenceJoin("x.registration_id", "x.field_id")}
           ORDER BY x.ingevoerd_op DESC, x.id`,
-        [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null],
-      ) as never;
+        [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null, q.purpose ?? null],
+      );
+      const ids = [...new Set(rows.map((x) => x.registration_id))];
+      const [review, context] = await Promise.all([
+        lees<{ registration_id: string; field_id: string; recipe_code: string | null; recipe_revision: number | null; notes: object[]; correction: object | null }>(app.db,
+          "SELECT * FROM measurement_review($1::uuid[])", [ids]),
+        lees<{ id: string; subject_status: string | null; status: string | null; decided_by: string | null; decided_at: Date | null }>(app.db,
+          `SELECT r.id, coalesce(b.status, l.status) AS subject_status, k.status, g.gebruikersnaam AS decided_by, k.besloten_op AS decided_at
+             FROM stapregistratie r LEFT JOIN batch b ON b.id = r.batch_id LEFT JOIN lot l ON l.id = r.lot_id
+             LEFT JOIN keuring k ON k.stapregistratie_id = r.id LEFT JOIN gebruiker g ON g.id = k.besloten_door WHERE r.id = ANY($1::uuid[])`, [ids]),
+      ]);
+      const perField = new Map(review.map((x) => [`${x.registration_id}|${x.field_id}`, x])), perRegistration = new Map(context.map((x) => [x.id, x]));
+      return rows.map((x) => {
+        const m = perField.get(`${x.registration_id}|${x.field_id}`), c = perRegistration.get(x.registration_id);
+        return { ...x, recipe: m?.recipe_code ? { code: m.recipe_code, revision: m.recipe_revision } : null, notes: m?.notes ?? [], correction_open: !!m?.correction,
+          inspection: c?.status ? { status: c.status, decided_by: c.decided_by, decided_at: c.decided_at ? new Date(c.decided_at).toISOString() : null } : null,
+          subject_status: c?.subject_status ?? null };
+      }) as never;
     },
   );
 
@@ -400,6 +427,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 lots: Type.Integer(),
                 lot_uren_mediaan: NulGetal(),
                 wacht_op_lot_uren_mediaan: Type.Optional(NulGetal({ description: "Gemiddeld per lot hoe lang de batches na hun laatste batchstap op het samenstellen wachtten; mediaan over de lots (#99)" })),
+                ...Object.fromEntries(["batch_minutes", "lot_minutes", "waiting_minutes", "total_minutes"].map((name) =>
+                  [name, Type.Optional(Type.Union([Type.Null(), Type.Integer()], { description: "Dezelfde mediaan in hele minuten" }))])),
                 totaal_uren_mediaan: Type.Optional(NulGetal({ description: "Eerste batch gestart tot lot gereed; mediaan over de lots (#99). Niet de som van de andere medianen." })),
               }),
             ),
@@ -438,14 +467,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const per_week = await lees(
         app.db,
         `WITH grens AS (SELECT * FROM route_grenzen),  -- eerste en laatste stap per product (D55)
+              eigen AS (SELECT * FROM batch_own_route_bounds()),  -- batches met een recept dat van Beheer afwijkt (D200)
               b AS (
                 SELECT ${perBegin(req.query.per, "e.afgerond_op")} AS week,
                        extract(epoch FROM e.afgerond_op - s.gestart_op) / 3600 AS uren
                   FROM stapregistratie e
                   JOIN batch bt ON bt.id = e.batch_id
-                  JOIN grens g ON g.product_id IS NOT DISTINCT FROM bt.product_id AND e.processtap_id = g.laatste_batchstap
-                  JOIN stapregistratie s ON s.batch_id = e.batch_id AND s.processtap_id = g.eerste_batchstap
-                 WHERE e.status = 'afgerond'
+                  JOIN grens g ON g.product_id IS NOT DISTINCT FROM bt.product_id
+                  LEFT JOIN eigen ei ON ei.batch_id = bt.id
+                  JOIN stapregistratie s ON s.batch_id = e.batch_id AND s.processtap_id = coalesce(ei.first_step, g.eerste_batchstap)
+                 WHERE e.status = 'afgerond' AND e.processtap_id = coalesce(ei.last_step, g.laatste_batchstap)
                    AND ${PERIODE_SQL("e.afgerond_op", 1, 2)} AND ${PRODUCT_SQL("bt.product_id", 3)}),
               l AS (
                 SELECT ${perBegin(req.query.per, "g.klaar")} AS week, extract(epoch FROM g.klaar - lot.aangemaakt_op) / 3600 AS uren,
@@ -454,8 +485,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                        bw.wacht AS wacht_uren, extract(epoch FROM g.klaar - bw.begin) / 3600 AS totaal_uren
                   FROM lot
                   JOIN LATERAL (SELECT max(r.afgerond_op) AS klaar FROM stapregistratie r
-                                 WHERE r.lot_id = lot.id AND r.processtap_id = route_laatste(lot_product(lot.id), 'lot')
-                                   AND r.status = 'afgerond') g ON g.klaar IS NOT NULL
+                                 WHERE r.lot_id = lot.id AND r.status = 'afgerond') g ON g.klaar IS NOT NULL
                   LEFT JOIN LATERAL (
                     SELECT avg(greatest(0, extract(epoch FROM lot.aangemaakt_op - x.klaar) / 3600)) AS wacht, min(x.begin) AS begin
                       FROM (SELECT max(r.afgerond_op) AS klaar, min(r.gestart_op) AS begin
@@ -466,10 +496,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
          SELECT w.week,
                 (SELECT count(*) FROM b WHERE b.week = w.week) AS batches,
                 (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY uren)::numeric, 1) FROM b WHERE b.week = w.week) AS batch_uren_mediaan,
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY uren))::int FROM b WHERE b.week = w.week) AS batch_minutes,
                 (SELECT count(*) FROM l WHERE l.week = w.week) AS lots,
                 (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY uren)::numeric, 1) FROM l WHERE l.week = w.week) AS lot_uren_mediaan,
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY uren))::int FROM l WHERE l.week = w.week) AS lot_minutes,
                 (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY wacht_uren)::numeric, 1) FROM l WHERE l.week = w.week) AS wacht_op_lot_uren_mediaan,
-                (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY totaal_uren)::numeric, 1) FROM l WHERE l.week = w.week) AS totaal_uren_mediaan
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY wacht_uren))::int FROM l WHERE l.week = w.week) AS waiting_minutes,
+                (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY totaal_uren)::numeric, 1) FROM l WHERE l.week = w.week) AS totaal_uren_mediaan,
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY totaal_uren))::int FROM l WHERE l.week = w.week) AS total_minutes
            FROM weken w ORDER BY w.week`,
         p,
       );
@@ -503,14 +537,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       lees(
         app.db,
         `WITH grens AS (SELECT * FROM route_grenzen),  -- laatste stap per product (D55)
-              lotgrens AS (SELECT l.id AS lot_id, gr.laatste_lotstap FROM lot l JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM lot_product(l.id)),
+              lotgrens AS (SELECT l.id AS lot_id, CASE WHEN l.direct_product_id IS NULL AND EXISTS (SELECT 1 FROM lot_execution_route(l.id) x WHERE x.processtap_id = gr.laatste_lotstap) THEN gr.laatste_lotstap
+                ELSE (SELECT x.processtap_id FROM lot_execution_route(l.id) x ORDER BY x.plek DESC LIMIT 1) END AS laatste_lotstap FROM lot l JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM lot_product(l.id)),
+              eigen AS (SELECT * FROM batch_own_route_bounds()),  -- batches met een recept dat van Beheer afwijkt (D200)
               g AS (
                 SELECT 'gestart' AS soort, gestart_op AS t FROM batch WHERE gestart_op IS NOT NULL AND ${PRODUCT_SQL("product_id", 3)}
                 UNION ALL
                 SELECT 'klaar', r.afgerond_op FROM stapregistratie r
                   JOIN batch bt ON bt.id = r.batch_id
-                  JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM bt.product_id AND r.processtap_id = gr.laatste_batchstap
-                 WHERE r.status = 'afgerond' AND ${PRODUCT_SQL("bt.product_id", 3)}
+                  JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM bt.product_id
+                  LEFT JOIN eigen ei ON ei.batch_id = bt.id
+                 WHERE r.status = 'afgerond' AND r.processtap_id = coalesce(ei.last_step, gr.laatste_batchstap) AND ${PRODUCT_SQL("bt.product_id", 3)}
                 UNION ALL
                 SELECT 'lot', r.afgerond_op FROM stapregistratie r
                   JOIN lotgrens lg ON lg.lot_id = r.lot_id AND r.processtap_id = lg.laatste_lotstap
@@ -557,6 +594,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               reden: Type.String(),
               door: Type.String(),
               ingevoerd_door: OptTekst,
+              step_name: Type.Optional(Type.String()),
             }),
           ),
         },
@@ -569,7 +607,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 s.code AS stap, r.poging, v.code AS veld, v.naam AS veldnaam, v.eenheid,
                 o.setting AS oud_setting, o.gemeten AS oud_gemeten, o.markering AS oud_markering,
                 n.setting AS nieuw_setting, n.gemeten AS nieuw_gemeten, n.markering AS nieuw_markering,
-                n.correctie_reden AS reden, g.gebruikersnaam AS door, op.naam AS ingevoerd_door
+                n.correctie_reden AS reden, g.gebruikersnaam AS door, op.naam AS ingevoerd_door, s.naam AS step_name
            FROM waarde n
            JOIN waarde o ON o.id = n.vervangt_waarde_id
            JOIN stapregistratie r ON r.id = n.stapregistratie_id
@@ -762,7 +800,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   // bij andere velden de gemeten waarde zelf.
   const REEKS_SQL = `
     SELECT v.code AS veld, w.gemeten::float AS gemeten, w.setting::float AS setting, w.ingevoerd_op AS tijd,
-           coalesce(b.batchnummer, l.lotnummer) AS nummer, w.markering
+           coalesce(b.batchnummer, l.lotnummer) AS nummer, w.markering, w.grens_min::float AS limit_min, w.grens_max::float AS limit_max, r.id AS registration_id
       FROM waarde_actueel w
       JOIN veld v ON v.id = w.veld_id
       JOIN stapregistratie r ON r.id = w.stapregistratie_id
@@ -771,7 +809,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
      WHERE v.actief AND r.status = 'afgerond' AND ($1::text IS NULL OR v.code = $1)
        AND ${PERIODE_SQL("w.ingevoerd_op", 2, 3)} AND ${PRODUCT_SQL("r.product_id", 4)}
      ORDER BY v.code, w.ingevoerd_op`;
-  type Rij = { veld: string; gemeten: number; setting: number | null; tijd: string; nummer: string; markering: string };
+  type Rij = { veld: string; gemeten: number; setting: number | null; tijd: string; nummer: string; markering: string; limit_min: number | null; limit_max: number | null; registration_id: string };
   // W46-12-A (D147): leesrecht per doel van de meting. Procesregelkaarten (proces sturen) en productregelkaarten
   // (product beoordelen) hebben elk een eigen recht; zonder product is een recht voor alle producten nodig.
   type Purpose = "process" | "product";
@@ -791,6 +829,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   const reeks = (rijen: Rij[], soort: string) =>
     rijen.map((r) => ({ ...r, waarde: soort === "procesparameter" && r.setting !== null ? r.gemeten - r.setting : r.gemeten }));
 
+  // D194 (#187): de grenzen die bij de metingen zelf zijn vastgelegd. Verschillen ze binnen de reeks, dan is er geen Cpk.
+  const recordedLimits = (rijen: Rij[]): { kind: "none" | "same" | "different"; min: number | null; max: number | null } => {
+    const first = rijen[0];
+    if (!first) return { kind: "none", min: null, max: null };
+    if (rijen.some((x) => x.limit_min !== first.limit_min || x.limit_max !== first.limit_max)) return { kind: "different", min: null, max: null };
+    return { kind: first.limit_min === null && first.limit_max === null ? "none" : "same", min: first.limit_min, max: first.limit_max };
+  };
+
   app.get(
     "/regelkaarten",
     {
@@ -802,20 +848,21 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         querystring: Type.Object({ ...Filter, purpose: Type.Optional(PurposeSchema) }),
         response: {
           200: Type.Array(Type.Object({
-            veld: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst,
+            veld: Type.String(), naam: Type.String(), stap: Type.String(), stapnaam: Type.Optional(Type.String()), soort: Type.String(), eenheid: OptTekst,
             purpose: PurposeSchema,
             n: Type.Integer(), voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
             signalen: Type.Integer(), laatste_signaal: Type.Union([Type.Null(), Tijd]), cpk: OptGetal,
-            grenzen_per_product: Type.Optional(Type.Boolean()),
+            limits: Type.Optional(Type.String({ description: "none, same of different: de grenzen die bij de metingen zijn vastgelegd (D194)" })),
+              grenzen_per_product: Type.Optional(Type.Boolean()),
           })),
         },
       },
     },
     async (req) => {
       const purposes = await spcScope(req, req.query.product, req.query.purpose);
-      const velden = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; grenzen_per_product: boolean }>(
+      const velden = await lees<{ code: string; naam: string; stap: string; stapnaam: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; grenzen_per_product: boolean }>(
         app.db,
-        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max,
+        `SELECT v.code, v.naam, s.code AS stap, s.naam AS stapnaam, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max,
                 EXISTS (SELECT 1 FROM veld_product vp WHERE vp.veld_id = v.id) AS grenzen_per_product
            FROM veld v JOIN processtap s ON s.id = v.processtap_id
            CROSS JOIN LATERAL grenzen_van(v.id, (SELECT id FROM product WHERE code = $1)) g
@@ -832,10 +879,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         const laatste = k.signalen.at(-1);
         // Cpk alleen voor velden waar de gemeten waarde zelf getekend wordt (de specificatie gaat over de gemeten waarde).
         // en pas vanaf MIN_PUNTEN metingen.
-        // Met eigen grenzen per product en alle producten door elkaar is er geen eenduidige specificatie: geen Cpk (D55).
-        const c = v.soort === "procesparameter" || k.voorlopig || (v.grenzen_per_product && !req.query.product) ? null : cpk(k.gemiddelde, k.sigma, v.grens_min, v.grens_max);
-        return { veld: v.code, naam: v.naam, stap: v.stap, soort: v.soort, eenheid: v.eenheid, purpose: v.purpose, n: k.n, voorlopig: k.voorlopig, signalen: k.signalen.length,
-          laatste_signaal: laatste ? new Date(p[laatste.index].tijd).toISOString() : null, cpk: c, grenzen_per_product: v.grenzen_per_product };
+        // Alleen als alle metingen dezelfde vastgelegde grenzen hebben (D194, eerder per product: D55).
+        const limits = recordedLimits(p);
+        const c = v.soort === "procesparameter" || k.voorlopig ? null : cpk(k.gemiddelde, k.sigma, limits.min, limits.max);
+        return { veld: v.code, naam: v.naam, stap: v.stap, stapnaam: v.stapnaam, soort: v.soort, eenheid: v.eenheid, purpose: v.purpose, n: k.n, voorlopig: k.voorlopig, signalen: k.signalen.length,
+          laatste_signaal: laatste ? new Date(p[laatste.index].tijd).toISOString() : null, cpk: c, limits: limits.kind, grenzen_per_product: v.grenzen_per_product };
       });
       uit.sort((a, b) => (b.signalen > 0 ? 1 : 0) - (a.signalen > 0 ? 1 : 0) || (b.laatste_signaal ?? "").localeCompare(a.laatste_signaal ?? ""));
       return uit as never;
@@ -851,13 +899,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         querystring: Type.Object({ ...Filter, veld: Type.String({ examples: ["S5.1"] }) }),
         response: {
           200: Type.Object({
-            veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
+            veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), stapnaam: Type.Optional(Type.String()), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
               grenzen_per_product: Type.Optional(Type.Boolean()) }),
             getekend: Type.Union([Type.Literal("gemeten"), Type.Literal("afwijking_van_setting")]),
             punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel(),
               // Voorstel 8 (W46-12): ook de gemeten waarde en de instelling, zodat het scherm kan wisselen tussen
               // "verschil met instelling" en "gemeten waarde". Optioneel: oudere schermen negeren ze.
-              gemeten: Type.Optional(Type.Number()), setting: Type.Optional(OptGetal), markering: Type.Optional(Type.String()) })),
+              gemeten: Type.Optional(Type.Number()), setting: Type.Optional(OptGetal), markering: Type.Optional(Type.String()),
+              registration_id: Type.Optional(Type.String()),
+              limit_min: Type.Optional(OptGetal), limit_max: Type.Optional(OptGetal) }), { description: "limit_min en limit_max: de grens die bij de meting is vastgelegd, in de gemeten waarde (D194)" }),
+            limits: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("same"), Type.Literal("different")])),
             gemiddelde: OptGetal, sigma: OptGetal, bovengrens: OptGetal, ondergrens: OptGetal,
             mr_gemiddeld: OptGetal, mr_bovengrens: OptGetal, cpk: OptGetal,
             voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
@@ -869,9 +920,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const purposes = await spcScope(req, req.query.product);
-      const [v] = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product: boolean }>(
+      const [v] = await lees<{ code: string; naam: string; stap: string; stapnaam: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product: boolean }>(
         app.db,
-        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max, v.decimalen,
+        `SELECT v.code, v.naam, s.code AS stap, s.naam AS stapnaam, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max, v.decimalen,
                 EXISTS (SELECT 1 FROM veld_product vp WHERE vp.veld_id = v.id) AS grenzen_per_product
            FROM veld v JOIN processtap s ON s.id = v.processtap_id
            CROSS JOIN LATERAL grenzen_van(v.id, (SELECT id FROM product WHERE code = $2)) g
@@ -882,14 +933,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!purposes.includes(v.purpose)) throw new ApiFout(403, v.purpose === "process" ? "Geen leesrecht op procesregelkaarten" : "Geen leesrecht op productregelkaarten");
       const p = reeks(await lees<Rij>(app.db, REEKS_SQL, [v.code, req.query.van ?? null, req.query.tot ?? null, req.query.product ?? null]), v.soort);
       const k = regelkaart(p.map((x) => x.waarde));
+      const limits = recordedLimits(p);
       const sig = new Map(k.signalen.map((s) => [s.index, s.regel]));
       return {
         veld: v,
         getekend: v.soort === "procesparameter" ? "afwijking_van_setting" : "gemeten",
-        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering })),
+        punten: p.map((x, i) => ({ registration_id: x.registration_id, tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering, limit_min: x.limit_min, limit_max: x.limit_max })),
         gemiddelde: k.gemiddelde, sigma: k.sigma, bovengrens: k.bovengrens, ondergrens: k.ondergrens,
         mr_gemiddeld: k.mr_gemiddeld, mr_bovengrens: k.mr_bovengrens,
-        cpk: v.soort === "procesparameter" || k.voorlopig || (v.grenzen_per_product && !req.query.product) ? null : cpk(k.gemiddelde, k.sigma, v.grens_min, v.grens_max),
+        cpk: v.soort === "procesparameter" || k.voorlopig ? null : cpk(k.gemiddelde, k.sigma, limits.min, limits.max), limits: limits.kind,
         voorlopig: k.voorlopig, min_metingen: MIN_PUNTEN,
         regels: REGELS,
       } as never;

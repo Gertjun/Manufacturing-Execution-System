@@ -23,6 +23,8 @@ export const Veld = Type.Object({
   per_product: Type.Optional(Type.Array(Type.Object({
     product: Type.String(), grens_min: NulGetal(), grens_max: NulGetal(), tolerantie: NulGetal(), tolerantie_soort: Type.String(),
   }), { description: "Eigen grenzen voor een product; die vervangen dan alle vier de waarden hierboven (sinds 0.29.0, D55)" })),
+  specification_per_product: Type.Optional(Type.Array(Type.Object({ product: Type.String(), grens_min: NulGetal(), grens_max: NulGetal() }),
+    { description: "Grenzen uit de vastgestelde productspecificatie; gelden ook als het veld niet in het recept staat (D185)" })),
 });
 
 const Stap = Type.Object({
@@ -49,7 +51,10 @@ export const STAPPEN_SQL = `
            'gemeten_door', v.gemeten_door, 'measurement_purpose', v.measurement_purpose,
            'per_product', (SELECT coalesce(json_agg(json_build_object('product', p.code, 'grens_min', vp.grens_min, 'grens_max', vp.grens_max,
                                      'tolerantie', vp.tolerantie, 'tolerantie_soort', vp.tolerantie_soort) ORDER BY p.code), '[]')
-                             FROM veld_product vp JOIN product p ON p.id = vp.product_id WHERE vp.veld_id = v.id)) ORDER BY v.volgnummer)
+                             FROM veld_product vp JOIN product p ON p.id = vp.product_id WHERE vp.veld_id = v.id),
+           'specification_per_product', (SELECT coalesce(json_agg(json_build_object('product', p.code, 'grens_min', q.grens_min, 'grens_max', q.grens_max) ORDER BY p.code), '[]')
+                             FROM specificatie_regel q JOIN specificatie x ON x.id = q.specificatie_id AND x.status = 'vastgesteld'
+                             JOIN product p ON p.id = x.product_id WHERE q.veld_id = v.id)) ORDER BY v.volgnummer)
            FILTER (WHERE v.id IS NOT NULL AND (v.actief OR $1)), '[]') AS velden,
          coalesce((SELECT json_agg(json_build_object('code', g.code, 'naam', g.naam, 'eenheid', g.eenheid, 'verplicht', x.verplicht) ORDER BY g.code)
                      FROM stap_grondstof x JOIN grondstof g ON g.id = x.grondstof_id

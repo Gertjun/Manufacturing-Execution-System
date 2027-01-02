@@ -53,7 +53,10 @@ DECLARE
     v_planner uuid := (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1');
 BEGIN
     SET LOCAL search_path = fabriek, public;
-    PERFORM plan_batches(2, current_date, (SELECT id FROM product WHERE code = 'PRD-A'), NULL, v_planner);
+    -- Vaste nummers, net als de batches hierboven: plan_batches nummert per kalenderjaar en gaf vanaf 1 januari 2027 B-2027-0001.
+    INSERT INTO batch (batchnummer, bron, status, geplande_dag, volgorde, product_id, gepland_door)
+    SELECT v.nr, 'planner', 'gepland', current_date, v.n, (SELECT id FROM product WHERE code = 'PRD-A'), v_planner
+      FROM (VALUES ('B-2026-0007', 1), ('B-2026-0008', 2)) v(nr, n);
     PERFORM bewaar_lot_voorstel(NULL,
         ARRAY(SELECT id FROM batch WHERE batchnummer IN ('B-2026-0001','B-2026-0002','B-2026-0003','B-2026-0005')), NULL, v_planner);
     INSERT INTO stapplanning (dag, processtap_id, batch_id, volgorde, opmerking, aangemaakt_door)

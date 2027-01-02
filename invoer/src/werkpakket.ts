@@ -5,6 +5,7 @@
 import { GeenVerbinding, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
+import type { WorkContext } from "../../gedeeld/work-context";
 import type { Registratie, Stap, StartExpectation, Werkvoorraad } from "./types";
 
 export interface PakketVeld {
@@ -40,12 +41,16 @@ export interface PakketBatch {
 /** #182 (D176): een lot dat op een lotstap wacht, met de receptgegevens van die stap. context null: alleen met verbinding. */
 export interface PackageLot {
   lot_id: string; lotnummer: string; product: string | null; step_code: string; application_id: string; valid_until: string; rework: string | null; expectation?: StartExpectation | null;
+  /** D201: alleen bij een lot zonder batches; een lot met batches toont zijn samenstelling. */
+  work_context?: WorkContext | null;
   context: { code: string; revision: number; weighing_basis?: string[]; occurrence: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null };
     fields: PakketVeld[]; instructions: PakketStap["instructions"]; materials: PackageMaterial[]; materials_governed: boolean;
     equipment_options: { requirement_code: string; description: string; required_count: number;
       candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] } | null;
 }
-export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[];
+/** D201: een lot dat de ploegleider vasthoudt; apart, zodat een ouder scherm het niet als startbaar leest. */
+export interface HeldLot { lot_id: string; lotnummer: string; product: string | null; step_code: string; rework: string | null; work_context?: WorkContext | null }
+export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[]; held_lots?: HeldLot[];
   /** Alleen op de pc (D178): wanneer dit pakket is opgevraagd; ontbreekt bij een pakket dat een oudere versie bewaarde. */
   requestedAt?: number }
 
@@ -64,6 +69,35 @@ function identiteit(): string | null {
 
 // Twee vragen tegelijk: een ouder antwoord dat later binnenkomt, overschrijft het nieuwere pakket niet (D177).
 let requested = 0, storedRequest = 0;
+// #184: wat de server op deze pc zelf heeft bevestigd (gestart of afgerond), tot een nieuwere lijst of een nieuwer werkpakket
+// het overneemt. Zonder dit staat een net gestarte batch zonder verbinding weer bij "Klaar om te starten".
+const CONFIRMED_KEY = "confirmed-work:v1", CONFIRMED_MAX = 50;
+interface ConfirmedWork { at: number; reg: Registratie }
+interface StoredConfirmedWork { owner: string; rows: ConfirmedWork[] }
+async function confirmedWork(): Promise<ConfirmedWork[]> {
+  const owner = identiteit();
+  const stored = owner ? await opslag.haal<StoredConfirmedWork>("cache", CONFIRMED_KEY).catch(() => undefined) : undefined;
+  return stored && stored.owner === owner && Array.isArray(stored.rows) ? stored.rows : [];
+}
+/** Alleen na een antwoord van de server op een start, invoer of afronding van deze persoon. Alleen voor het scherm. */
+export async function rememberConfirmedWork(reg: Registratie): Promise<void> {
+  const owner = identiteit(), at = Date.now();
+  if (!owner || !reg.stapcode || !(reg.batchnummer ?? reg.lotnummer)) return;
+  const rows = [{ at, reg: { ...reg, velden: undefined, grondstoffen: undefined, lokaal: false } }, ...(await confirmedWork()).filter((x) => x.reg.id !== reg.id)].slice(0, CONFIRMED_MAX);
+  if (identiteit() === owner) await opslag.zet("cache", { owner, rows } satisfies StoredConfirmedWork, CONFIRMED_KEY).catch(() => undefined);
+}
+/** De bevestigingen die nieuwer zijn dan de getoonde lijst en het getoonde pakket. */
+export async function confirmedSince(newestRequestedAt: number): Promise<Registratie[]> {
+  return (await confirmedWork()).filter((x) => x.at > newestRequestedAt).map((x) => x.reg);
+}
+export function withConfirmedWork(list: Werkvoorraad, confirmed: Registratie[], step: Stap): Werkvoorraad {
+  const here = confirmed.filter((r) => r.stapcode === step.code);
+  if (!here.length) return list;
+  const known = new Set(here.map((r) => r.id)), numbers = new Set(here.map((r) => r.batchnummer ?? r.lotnummer));
+  return { ...list, open: [...list.open.filter((r) => !known.has(r.id)), ...here.filter((r) => r.status === "open")],
+    wachtend: list.wachtend.filter((x) => !numbers.has(x.nummer)) };
+}
+
 /** Ophalen en bewaren (alleen met verbinding en persoonlijke sessie). Geeft null zonder verbinding. */
 export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
   const wie = identiteit();
@@ -119,6 +153,7 @@ export async function bewaardeRechten(token: string | null): Promise<BewaardeRec
 
 export async function wisWerkpakket(): Promise<void> {
   await opslag.weg("cache", SLEUTEL).catch(() => {});
+  await opslag.weg("cache", CONFIRMED_KEY).catch(() => {});
   await opslag.weg("cache", PC_STEPS_KEY).catch(() => {});
 }
 
@@ -181,7 +216,7 @@ export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werk
   // De samenvoegstap staat per batch in de lijst, maar niet in het pakket: die lijst blijft zoals zij is.
   if (!step.is_lot_stap) {
     for (const b of p.batches) {
-      if (!b.ready_steps?.includes(step.code)) { if (step.niveau === "batch") elsewhere.add(b.batchnummer); continue; }
+      if (!b.ready_steps?.includes(step.code)) { elsewhere.add(b.batchnummer); continue; }
       // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
       fromPackage.set(b.batchnummer, { soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
         ...(b.rework?.processtap_code === step.code ? { herbewerking: b.rework.reason } : {}), start_expectation: packageExpectation(b, step.code) });
@@ -190,9 +225,10 @@ export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werk
     for (const l of p.lots ?? []) {
       if (l.step_code !== step.code) { elsewhere.add(l.lotnummer); continue; }
       fromPackage.set(l.lotnummer, { soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true,
-        ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
+        ...(l.work_context ? { work_context: l.work_context } : {}), ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
     }
   }
+  for (const l of p.held_lots ?? []) elsewhere.add(l.lotnummer); // D201: toont heldLots apart
   const known = new Set(list.wachtend.map((x) => x.nummer));
   const wachtend = list.wachtend.filter((x) => !elsewhere.has(x.nummer)).map((x): Row => {
     const newer = fromPackage.get(x.nummer);
@@ -203,6 +239,15 @@ export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werk
   for (const [number, row] of fromPackage) if (!known.has(number)) wachtend.push(row);
   // Staat iets volgens het nieuwere pakket klaar, dan is de registratie die de oude lijst nog als bezig noemt intussen klaar.
   return { ...list, open: list.open.filter((r) => !fromPackage.has(r.batchnummer ?? r.lotnummer ?? "")), wachtend };
+}
+
+/** D201: lots die de ploegleider vasthoudt, voor deze stap. Alleen als het pakket minstens zo nieuw is als de lijst; wat al in de lijst staat, blijft zoals het is. */
+export function withHeldLots(list: Werkvoorraad, listRequestedAt: number, p: Werkpakket | null, step: Stap): Werkvoorraad {
+  if (!p?.held_lots?.length || (p.requestedAt ?? 0) < listRequestedAt) return list;
+  const known = new Set([...list.wachtend.map((x) => x.nummer), ...list.open.map((r) => r.batchnummer ?? r.lotnummer)]);
+  const held = p.held_lots.filter((l) => l.step_code === step.code && !known.has(l.lotnummer)).map((l) => ({ soort: "lot" as const, nummer: l.lotnummer, sinds: null,
+    product: l.product, held: true, ...(l.work_context ? { work_context: l.work_context } : {}), ...(l.rework ? { herbewerking: l.rework } : {}) }));
+  return held.length ? { ...list, wachtend: [...list.wachtend, ...held] } : list;
 }
 
 /** #182 (D176): het lot uit het pakket voor deze stap, als de receptgegevens er zijn en nog gelden. */
@@ -218,6 +263,7 @@ export function withLotContext(reg: Registratie, lot: PackageLot): Registratie {
     valid_until: lot.valid_until, ready_steps: [], control_recipe: { code: c.code, revision: c.revision }, materials_governed: c.materials_governed,
     steps: [{ processtap_code: reg.stapcode, control_recipe_stap_id: lot.application_id, element_code: c.occurrence.element_code, element_name: c.occurrence.element_name,
       fields: c.fields, instructions: c.instructions, equipment: [], materials: c.materials }] });
+  if (lot.work_context) filled.work_context = lot.work_context;
   const recipe = filled.control_recipe!;
   if ((c.occurrence.repeat_count ?? 1) > 1) recipe.receptfase = { ...recipe.receptfase!, herhaling: { nummer: c.occurrence.repeat_no!, aantal: c.occurrence.repeat_count! } };
   if (c.equipment_options.length) recipe.middelkeuze = c.equipment_options.map((q) => ({ eis: q.requirement_code, omschrijving: q.description, aantal: q.required_count, gekozen: [],
@@ -237,7 +283,13 @@ export function metWerkpakket(reg: Registratie, b: PakketBatch, selection?: Appl
   if (!s) return reg;
   for (const v of reg.velden ?? []) {
     const f = s.fields.find((x) => x.veld_code === v.code);
-    if (!f) continue;
+    if (!f) {
+      // D185: staat het veld niet in het recept, dan geldt de algemene stapgrens niet; een vastgestelde productspecificatie wel.
+      const q = v.specification ?? null;
+      v.grens_min = q?.grens_min ?? null; v.grens_max = q?.grens_max ?? null;
+      v.tolerantie = null; v.tolerantie_soort = "absoluut";
+      continue;
+    }
     v.recept = { parameter: f.parameter_code, doelwaarde: f.target_value, bediening_min: f.operating_lower, bediening_max: f.operating_upper,
       procesgrens_min: f.process_lower, procesgrens_max: f.process_upper, specificatie_min: f.specification_lower, specificatie_max: f.specification_upper,
       regelgrens_min: f.statistical_lower, regelgrens_max: f.statistical_upper };

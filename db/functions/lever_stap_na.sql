@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- A paper entry preserves the original operator as historical evidence. The
--- authenticated transcriber remains responsible for authorization and audit.
 CREATE OR REPLACE FUNCTION fabriek.lever_stap_na(p_stapcode text, p_nummer text, p_batches text[], p_pc uuid, p_operator uuid, p_begin timestamp with time zone, p_eind timestamp with time zone, p_reden text, p_gebruiker uuid, p_waarden jsonb, p_grondstoffen jsonb)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -54,7 +52,7 @@ BEGIN
             RAISE EXCEPTION 'Onbekend batchnummer: %',
                 (SELECT string_agg(x, ', ') FROM unnest(p_batches) x WHERE NOT EXISTS (SELECT 1 FROM batch WHERE batchnummer = x));
         END IF;
-    ELSIF v_stap.niveau = 'batch' THEN
+    ELSIF (EXISTS (SELECT 1 FROM batch WHERE batchnummer=p_nummer) OR v_stap.niveau='batch' AND NOT EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer)) THEN
         SELECT id INTO v_batch FROM batch WHERE batchnummer = p_nummer;
         IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend batchnummer %', p_nummer; END IF;
         SELECT max(afgerond_op) INTO v_vorige FROM stapregistratie WHERE batch_id = v_batch;
@@ -68,6 +66,13 @@ BEGIN
         RAISE EXCEPTION 'Het begin ligt vóór het einde van de vorige stap (%)', to_char(v_vorige, 'DD-MM-YYYY HH24:MI');
     END IF;
 
+    -- D201: vóór de werkuitgifte (lot zonder batches) of de vorming bestond het lot nog niet; zeg dat in gewone taal.
+    IF v_lot IS NOT NULL AND EXISTS (SELECT 1 FROM lot_contract_snapshot c WHERE c.lot_id = v_lot AND p_begin < c.measurement_cutoff) THEN
+        RAISE EXCEPTION 'Het begin ligt vóór het moment waarop dit lot is % (%)',
+            CASE WHEN EXISTS (SELECT 1 FROM lot WHERE id = v_lot AND direct_product_id IS NOT NULL) THEN 'uitgegeven' ELSE 'gevormd' END,
+            (SELECT to_char(c.measurement_cutoff, 'DD-MM-YYYY HH24:MI') FROM lot_contract_snapshot c WHERE c.lot_id = v_lot);
+    END IF;
+
     -- Ook het eigenaarspad controleert de inhoudelijke MES-bevoegdheden.
     -- De oorspronkelijke operator is een historische verklaring, niet de actor.
     IF v_stap.is_lot_stap THEN
@@ -75,10 +80,10 @@ BEGIN
     ELSIF v_batch IS NOT NULL THEN
         SELECT ARRAY[product_id] INTO v_products FROM batch WHERE id=v_batch;
     ELSE
-        SELECT array_agg(product_id) INTO v_products FROM batch WHERE lot_id=v_lot;
+        SELECT array_agg(s.product_id) INTO v_products FROM lot_scope_products(v_lot) s;
     END IF;
     IF coalesce(cardinality(v_products),0)=0 THEN
-        RAISE EXCEPTION 'Geen batches voor papieren nalevering';
+        RAISE EXCEPTION 'Geen product voor papieren nalevering';
     END IF;
     FOREACH v_product IN ARRAY v_products LOOP
         IF NOT authorization_permits(p_gebruiker,'execution.correct',NULL,v_product,NULL)

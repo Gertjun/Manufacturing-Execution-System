@@ -1,13 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Migratie 0178: oude operatorroute voor ongeplande batches gesloten (#120.5b, D98, D124/C4).
--- Nieuwe ongeplande batches worden server-side geweigerd, ook via oude API's, directe URL's,
--- verouderde clients en offline synchronisatie. Een batch die vóór de sluiting met hetzelfde
--- actie-ID is aangemaakt, wordt bij herhaalde synchronisatie herkend (geen dubbele verwerking).
--- Geweigerde wachtrij-invoer belandt via de API in het conflictproces (0177). Historische en
--- gestarte batches blijven ongewijzigd; plannerbatches uit de dagplanning tijdelijk (C5, #147).
-CREATE OR REPLACE FUNCTION execution_create_legacy_batch(p_id uuid, p_number text, p_operator uuid)
+CREATE OR REPLACE FUNCTION fabriek.execution_create_legacy_batch(p_id uuid, p_number text, p_operator uuid)
  RETURNS uuid
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -30,7 +24,7 @@ BEGIN
      RETURN v_existing.id;
    END IF;
  END IF;
- RAISE EXCEPTION 'Ongeplande batch aanmaken is gesloten (D98): start alleen vrijgegeven werk; vraag de ploegleider om werkvrijgave of spoedvrijgave'
+ RAISE EXCEPTION 'Ongeplande batch aanmaken is gesloten (D98): start alleen uitgegeven werk; vraag de ploegleider om werkuitgifte of spoeduitgifte'
    USING ERRCODE='55000';
 END $function$;
 

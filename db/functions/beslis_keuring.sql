@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- D151: gereed na de laatste toepassing.
--- fabriek.beslis_keuring(uuid,text,text,uuid,text)
 CREATE OR REPLACE FUNCTION fabriek.beslis_keuring(p_keuring uuid, p_besluit text, p_reden text, p_door uuid, p_stapcode text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -25,7 +23,7 @@ BEGIN
     SELECT * INTO v_reg FROM stapregistratie WHERE id = v_k.stapregistratie_id;
     IF NOT authorization_permits(p_door,'inspection.decide',NULL,v_reg.product_id,NULL)
        OR (v_reg.lot_id IS NOT NULL AND EXISTS (
-          SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+          SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
             AND NOT authorization_permits(p_door,'inspection.decide',NULL,b.product_id,NULL))) THEN
         RAISE EXCEPTION 'Geen actuele MES-keuringsbeslisbevoegdheid' USING ERRCODE='42501';
     END IF;
@@ -65,8 +63,8 @@ BEGIN
         UPDATE keuring SET status = 'afgekeurd', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden)
          WHERE id = v_k.id AND status = 'open';
     ELSE
-        UPDATE lot SET status = 'geblokkeerd' WHERE id = v_reg.lot_id;
         UPDATE keuring SET status = 'afgekeurd', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden) WHERE id = v_k.id;
+        UPDATE lot SET status = 'geblokkeerd' WHERE id = v_reg.lot_id;
         INSERT INTO melding (soort, ernst, tekst, lotnummer, voor_rollen, bron_id)
         VALUES ('afgekeurd', 'kritiek',
                 format('Lot %s afgekeurd bij %s door %s: %s', v_nummer, v_stap.code, (SELECT gebruikersnaam FROM gebruiker WHERE id = p_door), trim(p_reden)),

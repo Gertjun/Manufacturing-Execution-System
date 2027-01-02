@@ -82,12 +82,12 @@ function kolomLetter(i: number): string {
 }
 
 export interface Blad { naam: string; koppen: string[]; rijen: string[][]; typed?: false }
-/** Typed exports never infer numbers from text. Dates are stored as UTC Excel dates. */
+/** Typed exports never infer numbers from text. Excel kent geen tijdzone: een tijd staat er zoals op het scherm (140). */
 export type ExportCell = string | number | Date | null;
 export interface TypedSheet { naam: string; koppen: string[]; rijen: ExportCell[][]; typed: true }
 
-function excelUtcDate(value: Date): number | null {
-  const ms = value.getTime();
+function excelLocalDate(value: Date): number | null {
+  const ms = value.getTime() - value.getTimezoneOffset() * 60_000;
   // Avoid the fictitious Excel leap day in 1900; historical values before March 1900 stay ISO text.
   return Number.isFinite(ms) && ms >= Date.UTC(1900, 2, 1) && ms < Date.UTC(10000, 0, 1)
     ? ms / 86400000 + 25569 : null;
@@ -103,12 +103,12 @@ export function xlsxBladen(bladen: (Blad | TypedSheet)[]): Uint8Array {
   const namen = bladen.map((b, i) => xml(b.naam.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || `Blad${i + 1}`));
   const werkblad = ({ koppen, rijen, typed }: Blad | TypedSheet) => {
     const breedte = koppen.map((k, i) => Math.min(60, rijen.reduce((max, r) =>
-      Math.max(max, r[i] instanceof Date ? 23 : String(r[i] ?? "").length), k.length) + 2));
+      Math.max(max, r[i] instanceof Date ? 23 : String(r[i] ?? "").length), k.length) + 4));
     const cel = (r: number, c: number, value: ExportCell, kop = false) => {
       const ref = `${kolomLetter(c)}${r + 1}`;
       if (value === null || value === "") return "";
       if (typed && value instanceof Date && !kop) {
-        const serial = excelUtcDate(value);
+        const serial = excelLocalDate(value);
         if (serial !== null) return `<c r="${ref}" s="2"><v>${serial}</v></c>`;
         if (!Number.isFinite(value.getTime())) return "";
         value = value.toISOString();
@@ -154,7 +154,7 @@ ${bladen.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.open
 </Relationships>` },
     { naam: "xl/styles.xml", inhoud: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm:ss.000"/></numFmts>
+<numFmts count="1"><numFmt numFmtId="164" formatCode="dd-mm-yyyy hh:mm:ss"/></numFmts>
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
 <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
