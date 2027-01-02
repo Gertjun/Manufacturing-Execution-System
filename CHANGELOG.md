@@ -7,6 +7,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- De testreeks werkt weer na de jaarwisseling: de fictieve batches van de invoertest hebben vaste nummers. Het databaseoverzicht en de diagrammen staan op schema 0312. Aan het programma is niets veranderd.
 - Gevonden bij het vooraf doorlopen van de Windows-hertest (#196):
   - Start een collega net eerder dezelfde stap, dan zegt "Start geweigerd" nu wie er al bezig is, in plaats van "Gegevens zijn ondertussen gewijzigd; laad opnieuw". Ook de ploegleider leest dat bij Invoer om na te kijken.
   - De uitleg bij het laptoppakket klopt weer: op een ander apparaat werken alleen de portalen. Het invoerscherm verstuurt daar niets, omdat de browser dat zonder beveiligd adres niet veilig toestaat.
