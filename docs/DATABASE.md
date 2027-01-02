@@ -4,7 +4,7 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0311:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0312:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
 Schema `fabriek`: 186 tabellen en 487 verbanden.
 
@@ -824,7 +824,7 @@ erDiagram
 | [`measurement_unit_coherent_factor`](#measurement_unit_coherent_factor) | 8 | `gebruiker`, `measurement_unit` | Migratie 0182: gecontroleerde receptberekeningen bij de werkvrijgave (#142, D106/D127). |
 | [`melding`](#melding) | 12 | `gebruiker`, `product` | Meldingen (sinds migratie 0007, versie 0.13.0) |
 | [`melding_gelezen`](#melding_gelezen) | 3 | `gebruiker`, `melding` |  |
-| [`onderhoud_log`](#onderhoud_log) | 9 |  |  |
+| [`onderhoud_log`](#onderhoud_log) | 10 |  |  |
 | [`operator`](#operator) | 5 | `gebruiker`, `rooster_ploeg` | Namenlijst waaruit operators na het inloggen kiezen. |
 | [`overdracht`](#overdracht) | 10 | `gebruiker`, `operator`, `pc`, `ploeg` |  |
 | [`paper_fallback`](#paper_fallback) | 5 | `gebruiker`, `start_block_report` |  |
@@ -2251,6 +2251,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `grootte_bytes` | bigint | leeg |  |
 | `versie` | text | leeg |  |
 | `melding` | text | leeg |  |
+| `removed_at` | timestamptz | leeg |  |
 
 ### operator
 

@@ -6,7 +6,7 @@ import { heeftRecht } from "../basis";
 export function isoDag(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-export function plusDagen(dag: string, n: number): string {
+export function plusDagen(dag: string, n: number): string { // naam-ok: bestaande naam, verplaatst
   const d = new Date(`${dag}T12:00:00`);
   d.setDate(d.getDate() + n);
   return isoDag(d);
@@ -15,7 +15,7 @@ export function maandagVan(dag: string): string {
   const d = new Date(`${dag}T12:00:00`);
   return plusDagen(dag, -((d.getDay() + 6) % 7));
 }
-export const dagNaam = (dag: string, lang = true) =>
+export const dagNaam = (dag: string, lang = true) => // naam-ok: bestaande naam, verplaatst
   new Date(`${dag}T12:00:00`).toLocaleDateString("nl-NL", lang ? { weekday: "long", day: "numeric", month: "long" } : { weekday: "short", day: "numeric", month: "short" });
 export const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 export const geldigeDag = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined);
@@ -23,7 +23,7 @@ export const geldigeDag = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? 
 export const magPlannen = () => heeftRecht("planning.manage");
 
 /** Voert een wijziging uit, meldt het resultaat en tekent het scherm opnieuw. */
-export async function wijzig(actie: () => Promise<unknown>, gelukt: string, opnieuw: () => void) {
+export async function wijzig(actie: () => Promise<unknown>, gelukt: string, opnieuw: () => void) { // naam-ok: bestaande naam, verplaatst
   try {
     await actie();
     if (gelukt) melding(gelukt, "ok");
@@ -33,7 +33,7 @@ export async function wijzig(actie: () => Promise<unknown>, gelukt: string, opni
   }
 }
 
-export interface StapCapaciteit { procent: number; dicht?: boolean; regels: { product: string | null; aantal: number; van_week: number; max: number | null; reden?: string | null }[] }
+export interface StapCapaciteit { procent: number; dicht?: boolean; regels: { product: string | null; aantal: number; van_week: number; max: number | null; reden?: string | null }[] } // naam-ok: bestaande naam, verplaatst
 export const isTooFull = (c: StapCapaciteit | null | undefined) => !!c && (c.procent > 100 || !!c.dicht);
 const listed = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} en ${names[names.length - 1]}`;
 

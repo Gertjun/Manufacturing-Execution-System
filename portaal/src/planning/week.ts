@@ -4,19 +4,19 @@ import { h, laden, melding, toon, vastHouden, vraag } from "../../../gedeeld/ui"
 import { haal, magWerkplanning, sessie, stuur } from "../basis";
 import { fout, kop } from "../kwaliteit/schermen";
 import { etikettenLink } from "../etiketten";
-import { capacityPanel, capital, dagNaam, geldigeDag, isoDag, isTooFull, maandagVan, magPlannen, plusDagen, wijzig, type StapCapaciteit } from "./shared";
+import { capacityPanel, capital, dagNaam, geldigeDag, isoDag, isTooFull, maandagVan, magPlannen, plusDagen, wijzig, type StapCapaciteit } from "./shared"; // naam-ok: bestaande namen, verplaatst
 
 interface BatchPlan {
   batchnummer: string; status: string; gepland: boolean; dag: string | null; volgorde: number | null;
   product_id: string | null; product: string | null; opmerking: string | null; vervallen_reden: string | null;
   laatste_stap: string | null; open_step?: string | null; lotnummer: string | null;
 }
-export interface Afwijking { id: string; van: string; tot: string; stap: string | null; product: string | null; procent: number; reden: string }
+export interface Afwijking { id: string; van: string; tot: string; stap: string | null; product: string | null; procent: number; reden: string } // naam-ok: bestaande naam, verplaatst
 interface Dag { dag: string; batches: BatchPlan[]; bezet: number; afwijkingen: Afwijking[]; load?: { stap: string; naam: string; capaciteit: StapCapaciteit }[] }
 interface Week { dagen: Dag[]; achterstand: BatchPlan[] }
 
 /** "PRD-B, alle stappen: geen productie (onderhoud lijn 2)" (D69). */
-const afwijkingTekst = (a: Afwijking) =>
+const afwijkingTekst = (a: Afwijking) => // naam-ok: bestaande naam, verplaatst
   `${a.product ?? "Alle producten"}, ${a.stap ?? "alle stappen"}: ${a.procent === 0 ? "geen productie" : `${a.procent}%`} (${a.reden})`;
 
 const waiting = (b: BatchPlan) => b.gepland && b.status === "gepland";
@@ -41,7 +41,7 @@ let last: { key: string; week: Week } | null = null;
 const OVERDUE = "achterstand";
 
 export async function week(van?: string, open?: string) {
-  const actueel = vastHouden(), today = isoDag();
+  const actueel = vastHouden(), today = isoDag(); // naam-ok: bestaande naam, verplaatst
   const asked = geldigeDag(van), monday = maandagVan(asked ?? today), key = `${sessie.token}|${monday}`;
   const day = asked ?? today;
   const load = () => haal<Week>(`/planning/week?van=${monday}&dagen=7`);
